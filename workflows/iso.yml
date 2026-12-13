@@ -1,0 +1,13 @@
+name: Build ISO
+on: [push, workflow_dispatch]
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/src" alpine:3.25 sh /src/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lichu-iso
+          path: lichu.iso
+          if-no-files-found: error
