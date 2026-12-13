@@ -13,10 +13,14 @@ cp /etc/apk/keys/* $ROOT/etc/apk/keys/
 # alpine-base не ставим намеренно: он тянет за собой OpenRC
 apk add --root $ROOT --initdb --no-cache --repositories-file /etc/apk/repositories \
     alpine-baselayout alpine-keys alpine-release apk-tools busybox busybox-binsh musl-utils \
-    linux-lts linux-firmware-none eudev bash \
+    linux-lts linux-firmware-none linux-firmware-amdgpu eudev bash \
     xorg-server xinit xrdb xsetroot setxkbmap xf86-input-libinput mesa-dri-gallium \
     icewm xterm font-misc-misc font-dejavu python3 python3-tkinter zathura zathura-pdf-mupdf
 
+# из прошивок AMD оставляем только Stoney Ridge (ноутбуки HP 15-rb0xx),
+# чтобы образ не разрастался; для другой видеокарты AMD уберите эту строку
+find $ROOT -path '*firmware/amdgpu/*' ! -name 'stoney*' ! -type d -delete
+echo "Прошивки AMD: $(find $ROOT -path '*firmware/amdgpu/stoney*' | wc -l)"
 cp $ROOT/boot/vmlinuz-lts $ISO/boot/vmlinuz
 rm -rf $ROOT/boot/*
 cp /etc/apk/repositories /tmp/repos
