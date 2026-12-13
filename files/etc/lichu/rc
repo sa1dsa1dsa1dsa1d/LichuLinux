@@ -12,4 +12,8 @@ udevd --daemon                       # подгружает драйверы
 udevadm trigger --action=add
 udevadm settle
 ip link set lo up
-[ -e /sys/class/net/eth0 ] && udhcpc -b -q -i eth0
+# сеть настраивается в фоне и не задерживает рабочий стол
+if [ -e /sys/class/net/eth0 ]; then
+    ip link set eth0 up
+    udhcpc -b -i eth0 >/dev/null 2>&1 &
+fi
