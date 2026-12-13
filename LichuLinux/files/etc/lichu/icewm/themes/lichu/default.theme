@@ -1,0 +1,45 @@
+ThemeDescription="Lichu: чёрный и оранжевый"
+Look=win95
+TitleBarHeight=22
+BorderSizeX=4
+BorderSizeY=4
+DlgBorderSizeX=3
+DlgBorderSizeY=3
+TitleButtonsLeft="s"
+TitleButtonsRight="xmi"
+TitleButtonsSupported="xmis"
+TitleBarJustify=0
+ColorActiveBorder="#2a1d16"
+ColorNormalBorder="#5a4a40"
+ColorActiveTitleBar="#e07b25"
+ColorNormalTitleBar="#3b2f29"
+ColorActiveTitleBarText="#140d09"
+ColorNormalTitleBarText="#d8c8b4"
+ColorNormalButton="#f3e6d0"
+ColorNormalButtonText="#1b1512"
+ColorActiveButton="#e07b25"
+ColorActiveButtonText="#140d09"
+ColorNormalMenu="#1b1512"
+ColorNormalMenuItemText="#f6ead7"
+ColorActiveMenuItem="#e07b25"
+ColorActiveMenuItemText="#140d09"
+ColorDisabledMenuItemText="#8a7a6c"
+ColorDefaultTaskBar="#17110e"
+ColorNormalTaskBarApp="#2e221c"
+ColorNormalTaskBarAppText="#f6ead7"
+ColorActiveTaskBarApp="#e07b25"
+ColorActiveTaskBarAppText="#140d09"
+ColorMinimizedTaskBarApp="#201814"
+ColorMinimizedTaskBarAppText="#b9a794"
+ColorClock="#17110e"
+ColorClockText="#f08a2c"
+ColorToolTip="#f3e6d0"
+ColorToolTipText="#1b1512"
+TitleFontNameXft="DejaVu Sans:size=10:bold"
+MenuFontNameXft="DejaVu Sans:size=10"
+ActiveButtonFontNameXft="DejaVu Sans:size=9:bold"
+NormalButtonFontNameXft="DejaVu Sans:size=9"
+ActiveTaskBarFontNameXft="DejaVu Sans:size=9:bold"
+NormalTaskBarFontNameXft="DejaVu Sans:size=9"
+ClockFontNameXft="DejaVu Sans Mono:size=10"
+TaskBarClockLeds=0

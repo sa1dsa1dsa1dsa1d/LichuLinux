@@ -1,0 +1,15 @@
+#!/bin/sh
+# Весь запуск системы Lichu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mkdir -p /dev/pts /dev/shm /run
+mount -t devpts devpts /dev/pts
+mount -t tmpfs shm /dev/shm
+mount -t tmpfs run /run
+hostname lichu
+udevd --daemon                       # подгружает драйверы
+udevadm trigger --action=add
+udevadm settle
+ip link set lo up
+[ -e /sys/class/net/eth0 ] && udhcpc -b -q -i eth0

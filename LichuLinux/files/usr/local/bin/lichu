@@ -1,0 +1,489 @@
+#!/usr/bin/env python3
+"""Рабочий стол и базовые программы Lichu Linux.  lichu <программа> [файл]"""
+import ast
+import json
+import operator
+import os
+import random
+import shutil
+import subprocess
+import sys
+import time
+import tkinter as tk
+from tkinter import messagebox, simpledialog
+
+BG, FACE, INK = "#d9772b", "#f3e6d0", "#1b1512"
+ACCENT, PAPER, DARK = "#e07b25", "#fffaf0", "#2e221c"
+FONT, BOLD, MONO = ("DejaVu Sans", 10), ("DejaVu Sans", 10, "bold"), ("DejaVu Sans Mono", 11)
+
+HOME = os.path.expanduser("~")
+DOCS = os.path.join(HOME, "Документы")
+TRASH = os.path.join(HOME, ".lichu-trash")
+INDEX = os.path.join(TRASH, "index.json")
+
+
+def window(title, size):
+    root = tk.Tk(className="lichu")
+    root.title(title)
+    root.geometry(size)
+    badge = tk.PhotoImage(master=root, width=16, height=16)   # значок окна: личи
+    for y in range(16):
+        for x in range(16):
+            if (x - 7.5) ** 2 + (y - 9) ** 2 <= 36:
+                badge.put("#b8321f", (x, y))
+    badge.put("#2f6b2a", to=(8, 1, 12, 4))
+    root.iconphoto(True, badge)
+    for option, value in (("*background", FACE), ("*foreground", INK), ("*font", FONT),
+                          ("*activeBackground", ACCENT), ("*selectBackground", ACCENT),
+                          ("*selectForeground", INK), ("*highlightBackground", FACE),
+                          ("*Text.background", PAPER), ("*Entry.background", PAPER),
+                          ("*Listbox.background", PAPER)):
+        root.option_add(option, value)
+    root.configure(bg=FACE)
+    return root
+
+
+def toolbar(root, items):
+    bar = tk.Frame(root, bd=1, relief="raised", bg=FACE)
+    bar.pack(side="top", fill="x")
+    for label, command in items:
+        tk.Button(bar, text=label, command=command, bd=2, bg=FACE).pack(side="left", padx=1, pady=1)
+    return bar
+
+
+def start(*args):
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), *args])
+
+
+def ask_name(root, title, initial=""):
+    name = simpledialog.askstring(title, "Имя файла:", initialvalue=initial, parent=root)
+    return os.path.basename(name.strip()) if name else ""
+
+
+# ------------------------------------------------------------------ корзина
+def trash_index():
+    try:
+        with open(INDEX, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_index(index):
+    os.makedirs(TRASH, exist_ok=True)
+    with open(INDEX, "w", encoding="utf-8") as f:
+        json.dump(index, f, ensure_ascii=False)
+
+
+def to_trash(path):
+    os.makedirs(TRASH, exist_ok=True)
+    key = f"{time.time_ns()}"
+    shutil.move(path, os.path.join(TRASH, key))
+    index = trash_index()
+    index[key] = path
+    save_index(index)
+
+
+def restore(key):
+    index = trash_index()
+    target = index.pop(key)
+    base, ext = os.path.splitext(target)
+    n = 1
+    while os.path.exists(target):          # не затираем существующий файл
+        n += 1
+        target = f"{base} ({n}){ext}"
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    shutil.move(os.path.join(TRASH, key), target)
+    save_index(index)
+    return target
+
+
+def erase(key):
+    index = trash_index()
+    index.pop(key, None)
+    path = os.path.join(TRASH, key)
+    if os.path.isdir(path):
+        shutil.rmtree(path)
+    elif os.path.exists(path):
+        os.remove(path)
+    save_index(index)
+
+
+# ------------------------------------------------------------------ программы
+def notepad(path=None):
+    root = window("Блокнот", "560x380+220+90")
+    text = tk.Text(root, font=MONO, wrap="word", undo=True, bd=2, relief="sunken")
+    current = [path]
+
+    def title():
+        root.title(f"Блокнот - {os.path.basename(current[0]) if current[0] else 'без имени'}")
+
+    def save(_=None):
+        if not current[0]:
+            name = ask_name(root, "Сохранить", "заметка.txt")
+            if not name:
+                return False
+            target = os.path.join(DOCS, name)
+            if os.path.exists(target) and not messagebox.askyesno("Блокнот", "Заменить файл?"):
+                return False
+            current[0] = target
+        try:
+            with open(current[0], "w", encoding="utf-8") as f:
+                f.write(text.get("1.0", "end-1c"))
+        except OSError as error:
+            messagebox.showerror("Блокнот", str(error))
+            return False
+        text.edit_modified(False)
+        title()
+        return True
+
+    def close():
+        if text.edit_modified():
+            answer = messagebox.askyesnocancel("Блокнот", "Сохранить изменения?")
+            if answer is None or (answer and not save()):
+                return
+        root.destroy()
+
+    toolbar(root, [("Сохранить", save), ("Отменить", lambda: text.event_generate("<<Undo>>")),
+                   ("Новое окно", lambda: start("notepad"))])
+    text.pack(fill="both", expand=True)
+    if path and os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                text.insert("1.0", f.read())
+        except (OSError, UnicodeError) as error:
+            messagebox.showerror("Блокнот", f"Не могу открыть файл:\n{error}")
+            current[0] = None
+    text.edit_reset()
+    text.edit_modified(False)
+    root.bind("<Control-s>", save)
+    root.protocol("WM_DELETE_WINDOW", close)
+    title()
+    text.focus_set()
+    root.mainloop()
+
+
+OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+       ast.Div: operator.truediv, ast.USub: operator.neg, ast.UAdd: operator.pos}
+
+
+def calculate(expression):
+    """Только четыре действия и скобки, без eval."""
+    def walk(node):
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return float(node.value)
+        if isinstance(node, ast.BinOp) and type(node.op) in OPS:
+            return OPS[type(node.op)](walk(node.left), walk(node.right))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in OPS:
+            return OPS[type(node.op)](walk(node.operand))
+        raise ValueError
+    try:
+        return f"{walk(ast.parse(expression, mode='eval').body):.12g}"
+    except ZeroDivisionError:
+        return "Деление на ноль"
+    except (ValueError, SyntaxError, OverflowError, RecursionError):
+        return "Ошибка"
+
+
+def calc():
+    root = window("Калькулятор", "260x300+600+120")
+    value = tk.StringVar()
+    entry = tk.Entry(root, textvariable=value, justify="right", font=("DejaVu Sans Mono", 16),
+                     bd=3, relief="sunken")
+    entry.grid(row=0, column=0, columnspan=4, sticky="nsew", padx=4, pady=4)
+
+    def press(key):
+        if key == "C":
+            value.set("")
+        elif key == "←":
+            value.set(value.get()[:-1])
+        elif key == "=":
+            value.set(calculate(value.get()))
+        else:
+            value.set(("" if value.get()[:1] in ("О", "Д") else value.get()) + key)
+        entry.icursor("end")
+
+    for r, row in enumerate(["C()←", "789/", "456*", "123-", "0.=+"], 1):
+        for c, key in enumerate(row):
+            tk.Button(root, text=key, bd=3, font=BOLD, bg=ACCENT if key in "=/*-+" else FACE,
+                      command=lambda k=key: press(k)).grid(row=r, column=c, sticky="nsew", padx=2, pady=2)
+    for i in range(6):
+        root.rowconfigure(i, weight=1)
+    for i in range(4):
+        root.columnconfigure(i, weight=1)
+    root.bind("<Return>", lambda e: press("="))
+    root.bind("<Escape>", lambda e: press("C"))
+    entry.focus_set()
+    root.mainloop()
+
+
+def files(folder=None):
+    folder = [folder or DOCS]
+    root = window("Мои файлы", "480x340+200+100")
+    listing = tk.Listbox(root, bd=2, relief="sunken")
+    names = []
+
+    def refresh():
+        names[:] = sorted(os.listdir(folder[0]), key=str.lower)
+        listing.delete(0, "end")
+        for name in names:
+            mark = "▣ " if os.path.isdir(os.path.join(folder[0], name)) else "▤ "
+            listing.insert("end", mark + name)
+        root.title(f"Мои файлы - {folder[0]}")
+
+    def selected():
+        choice = listing.curselection()
+        return os.path.join(folder[0], names[choice[0]]) if choice else None
+
+    def open_item(_=None):
+        path = selected()
+        if not path:
+            return
+        if os.path.isdir(path):
+            folder[0] = path
+            refresh()
+        elif path.lower().endswith(".pdf"):
+            subprocess.Popen(["zathura", path])
+        else:
+            start("notepad", path)
+
+    def up():
+        folder[0] = os.path.dirname(folder[0])
+        refresh()
+
+    def new():
+        name = ask_name(root, "Новый файл", "новый.txt")
+        if name:
+            open(os.path.join(folder[0], name), "a").close()
+            refresh()
+
+    def delete(_=None):
+        path = selected()
+        if path:
+            try:
+                to_trash(path)
+            except OSError as error:
+                messagebox.showerror("Мои файлы", str(error))
+            refresh()
+
+    toolbar(root, [("Вверх", up), ("Открыть", open_item), ("Создать", new),
+                   ("В корзину", delete), ("Обновить", refresh)])
+    listing.pack(fill="both", expand=True)
+    listing.bind("<Double-Button-1>", open_item)
+    listing.bind("<Delete>", delete)
+    refresh()
+    root.mainloop()
+
+
+def trash():
+    root = window("Корзина", "480x300+240+130")
+    listing = tk.Listbox(root, bd=2, relief="sunken")
+    keys = []
+
+    def refresh():
+        index = trash_index()
+        keys[:] = sorted(index)
+        listing.delete(0, "end")
+        for key in keys:
+            listing.insert("end", index[key])
+
+    def on_selected(action):
+        choice = listing.curselection()
+        if choice:
+            action(keys[choice[0]])
+            refresh()
+
+    def empty():
+        if keys and messagebox.askyesno("Корзина", "Удалить всё безвозвратно?"):
+            for key in list(keys):
+                erase(key)
+            refresh()
+
+    toolbar(root, [("Восстановить", lambda: on_selected(restore)),
+                   ("Удалить навсегда", lambda: on_selected(erase)),
+                   ("Очистить", empty), ("Обновить", refresh)])
+    listing.pack(fill="both", expand=True)
+    refresh()
+    root.mainloop()
+
+
+def reader(path=None):
+    root = window("Читалка", "600x420+180+70")
+    size = [13]
+    text = tk.Text(root, wrap="word", font=("DejaVu Serif", 13), padx=28, pady=16,
+                   bd=2, relief="sunken", spacing2=4, spacing3=8)
+
+    def load(file):
+        try:
+            with open(file, encoding="utf-8", errors="replace") as f:
+                content = f.read(2_000_000)
+        except OSError as error:
+            content = str(error)
+        text.configure(state="normal")
+        text.delete("1.0", "end")
+        text.insert("1.0", content)
+        text.configure(state="disabled")
+        root.title(f"Читалка - {os.path.basename(file)}")
+
+    def choose():
+        name = ask_name(root, "Открыть из папки Документы", "привет.txt")
+        if name:
+            load(os.path.join(DOCS, name))
+
+    def zoom(step):
+        size[0] = max(8, min(30, size[0] + step))
+        text.configure(font=("DejaVu Serif", size[0]))
+
+    toolbar(root, [("Открыть", choose), ("A+", lambda: zoom(2)), ("A-", lambda: zoom(-2))])
+    scroll = tk.Scrollbar(root, command=text.yview)
+    scroll.pack(side="right", fill="y")
+    text.configure(yscrollcommand=scroll.set)
+    text.pack(fill="both", expand=True)
+    load(path or os.path.join(DOCS, "привет.txt"))
+    root.mainloop()
+
+
+def snake():
+    cell, cols, rows = 18, 24, 18
+    root = window("Змейка", f"{cell * cols + 8}x{cell * rows + 36}+260+60")
+    score = tk.Label(root, font=BOLD)
+    score.pack()
+    canvas = tk.Canvas(root, width=cell * cols, height=cell * rows, bg=INK, highlightthickness=0)
+    canvas.pack()
+    state = {}
+
+    def place_food():
+        free = [(x, y) for x in range(cols) for y in range(rows) if (x, y) not in state["body"]]
+        state["food"] = random.choice(free) if free else None
+
+    def reset(_=None):
+        state.update(body=[(6, 9), (5, 9), (4, 9)], way=(1, 0), turn=(1, 0), over=False, pause=True)
+        place_food()
+
+    def turn(dx, dy):
+        if (dx, dy) != (-state["way"][0], -state["way"][1]):
+            state["turn"] = (dx, dy)
+            state["pause"] = False
+
+    def draw():
+        canvas.delete("all")
+        for i, (x, y) in enumerate(state["body"]):
+            canvas.create_rectangle(x * cell + 1, y * cell + 1, (x + 1) * cell - 1, (y + 1) * cell - 1,
+                                    fill=FACE if i == 0 else ACCENT, outline="")
+        if state["food"]:
+            x, y = state["food"]
+            canvas.create_oval(x * cell + 3, y * cell + 3, (x + 1) * cell - 3, (y + 1) * cell - 3,
+                               fill="#c23b22", outline="")
+        points = len(state["body"]) - 3
+        score.configure(text=f"Очки: {points}    стрелки: ход, P: пауза, Enter: заново")
+        if state["over"] or state["pause"]:
+            canvas.create_text(cell * cols / 2, cell * rows / 2, fill=PAPER, font=("DejaVu Sans", 20, "bold"),
+                               text="Конец игры" if state["over"] else "Нажмите стрелку")
+
+    def step():
+        if not (state["over"] or state["pause"]):
+            state["way"] = state["turn"]
+            x, y = state["body"][0]
+            head = (x + state["way"][0], y + state["way"][1])
+            eats = head == state["food"]
+            body = state["body"] if eats else state["body"][:-1]
+            if not (0 <= head[0] < cols and 0 <= head[1] < rows) or head in body:
+                state["over"] = True
+            else:
+                state["body"] = [head] + body
+                if eats:
+                    place_food()
+                    state["over"] = state["food"] is None
+        draw()
+        root.after(max(60, 150 - 3 * (len(state["body"]) - 3)), step)
+
+    for key, way in (("Up", (0, -1)), ("Down", (0, 1)), ("Left", (-1, 0)), ("Right", (1, 0))):
+        root.bind(f"<{key}>", lambda e, w=way: turn(*w))
+    root.bind("<Return>", reset)
+    root.bind("p", lambda e: state.update(pause=not state["pause"]))
+    reset()
+    step()
+    root.mainloop()
+
+
+# ------------------------------------------------------------------ рабочий стол
+ICONS = [("Мои файлы", "files"), ("Корзина", "trash"), ("Блокнот", "notepad"),
+         ("Калькулятор", "calc"), ("Терминал", "term"), ("Читалка", "reader"), ("Змейка", "snake")]
+
+
+def icon(c, kind, x, y):
+    """Значки 40x40, нарисованные простыми фигурами."""
+    def box(a, b, d, e, fill, **kw):
+        c.create_rectangle(x + a, y + b, x + d, y + e, fill=fill, outline=INK, **kw)
+
+    def line(*p, fill=INK, width=2):
+        c.create_line(*[v + (x if i % 2 == 0 else y) for i, v in enumerate(p)], fill=fill, width=width)
+
+    if kind == "files":
+        box(3, 8, 18, 14, "#ffd27a")
+        box(3, 13, 37, 34, "#ffc04d")
+    elif kind == "trash":
+        box(10, 12, 30, 37, "#cdbfae")
+        box(7, 7, 33, 12, "#e8dccb")
+        for a in (15, 20, 25):
+            line(a, 17, a, 32)
+    elif kind in ("notepad", "reader"):
+        box(8, 3, 32, 37, PAPER)
+        for b in (11, 17, 23, 29):
+            line(12, b, 28, b, fill="#8a7a6c")
+        if kind == "reader":
+            box(8, 3, 14, 37, "#b8321f")
+    elif kind == "calc":
+        box(8, 3, 32, 37, DARK)
+        box(11, 6, 29, 13, "#cfe0b0")
+        for a in (12, 19, 25):
+            for b in (17, 24, 31):
+                box(a, b, a + 4, b + 4, ACCENT)
+    elif kind == "term":
+        box(3, 7, 37, 33, INK)
+        line(9, 13, 15, 18, 9, 23, fill=ACCENT)
+        line(18, 26, 28, 26, fill=PAPER)
+    else:
+        line(6, 32, 18, 32, 18, 20, 30, 20, 30, 9, fill="#2f6b2a", width=7)
+        box(27, 5, 34, 12, "#2f6b2a")
+
+
+def desktop():
+    os.makedirs(DOCS, exist_ok=True)
+    hello = os.path.join(DOCS, "привет.txt")
+    if not os.path.exists(hello):
+        with open(hello, "w", encoding="utf-8") as f:
+            f.write("Добро пожаловать в Lichu Linux!\n\nЭто живая система: она работает из памяти,\n"
+                    "и после выключения файлы не сохраняются.\n")
+    root = tk.Tk(className="lichudesktop")
+    w, h = root.winfo_screenwidth(), root.winfo_screenheight()
+    root.geometry(f"{w}x{h}+0+0")
+    root.attributes("-type", "desktop")
+    canvas = tk.Canvas(root, bg=BG, highlightthickness=0)
+    canvas.pack(fill="both", expand=True)
+    per_column = max(1, (h - 60) // 82)
+    for i, (label, kind) in enumerate(ICONS):
+        x, y = 42 + (i // per_column) * 112, 16 + (i % per_column) * 82
+        tag = f"icon-{kind}"
+        before = set(canvas.find_all())
+        canvas.create_rectangle(x - 30, y - 4, x + 70, y + 66, fill=BG, outline=BG)
+        icon(canvas, kind, x, y)
+        canvas.create_text(x + 20, y + 54, text=label, font=BOLD, fill=INK)
+        for item in set(canvas.find_all()) - before:
+            canvas.addtag_withtag(tag, item)
+        command = (lambda: subprocess.Popen(["xterm"])) if kind == "term" else (lambda k=kind: start(k))
+        canvas.tag_bind(tag, "<Double-Button-1>", lambda e, run=command: run())
+    canvas.create_text(w - 20, h - 50, text="Lichu Linux", anchor="se",
+                       font=("DejaVu Sans", 18, "bold"), fill="#7a3d0e")
+    root.mainloop()
+
+
+PROGRAMS = {"desktop": desktop, "notepad": notepad, "calc": calc, "files": files,
+            "trash": trash, "reader": reader, "snake": snake}
+
+if __name__ == "__main__":
+    name = sys.argv[1] if len(sys.argv) > 1 else ""
+    if name not in PROGRAMS:
+        sys.exit("lichu: " + " | ".join(PROGRAMS))
+    os.makedirs(DOCS, exist_ok=True)
+    PROGRAMS[name](*sys.argv[2:3])

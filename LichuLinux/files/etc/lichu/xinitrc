@@ -1,0 +1,7 @@
+#!/bin/sh
+export LANG=C.UTF-8 ICEWM_PRIVCFG=/etc/lichu/icewm
+setxkbmap -layout us,ru -option grp:alt_shift_toggle
+xrdb -merge /etc/lichu/Xresources
+xsetroot -solid '#d9772b' -cursor_name left_ptr
+lichu desktop &
+exec icewm

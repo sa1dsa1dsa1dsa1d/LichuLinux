@@ -1,0 +1,2 @@
+#!/bin/sh
+exec bash /usr/share/lichu/neofetch --ascii /usr/share/lichu/logo.txt --ascii_colors 71 208 --colors 208 7 7 208 7 7 "$@"

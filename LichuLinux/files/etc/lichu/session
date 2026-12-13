@@ -1,0 +1,4 @@
+#!/bin/sh
+export HOME=/root PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+cd "$HOME"
+exec xinit /etc/lichu/xinitrc -- /usr/bin/X :0 vt1 -nolisten tcp
