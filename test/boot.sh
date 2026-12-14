@@ -17,6 +17,7 @@ run() {   # $1 - имя, дальше параметры подключения 
     done
     kill $pid; wait $pid 2>/dev/null || true
     tail -n 25 out/$name.log
+    grep -E '^(Mem:|STAT)' out/$name.log || true
     for mark in "shell ok" "window ok" "overlay ok" "udev restart ok" "DONE"; do
         grep -q "TEST $mark" out/$name.log || { echo "ПРОВАЛ $name: нет '$mark'"; exit 1; }
     done
