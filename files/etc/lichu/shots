@@ -1,0 +1,42 @@
+#!/bin/sh
+# Только для снимков экрана: по очереди открывает программы и сообщает
+# в последовательный порт, когда снимать. В основную ветку не входит.
+export HOME=/root DISPLAY=:0 LANG=C.UTF-8 PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+cd /root
+for i in $(seq 1 90); do pgrep -f 'lichu desktop' >/dev/null && break; sleep 1; done
+sleep 12
+mkdir -p Документы/Учёба Документы/Фото
+printf 'Список дел\n\n1. Показать Lichu преподавателю\n2. Уместиться в 1 ГБ памяти\n3. Нарисовать свою оболочку\n' > Документы/дела.txt
+echo 'Заметки о проекте' > Документы/Учёба/заметки.txt
+mkdir -p /tmp/site
+cat > /tmp/site/index.html <<'PAGE'
+<meta charset="utf-8"><title>Lichu Linux</title><h1>Lichu Linux</h1>
+<p>Лёгкая живая система на <b>Alpine Linux</b>. Эта страница открыта в браузере <i>Светлячок</i>.</p>
+<h2>Что нового</h2><ul><li>система читается из сжатого образа squashfs</li>
+<li>новый файловый менеджер</li><li>свой браузер без JavaScript</li></ul>
+<p><a href="next.html">Ссылка на следующую страницу</a></p>
+PAGE
+(cd /tmp/site && python3 -m http.server 8000 >/dev/null 2>&1) &
+
+say() { echo "SHOT $1" >/dev/ttyS0; sleep 8; }
+show() {   # имя кадра, затем команда
+    name=$1; shift
+    "$@" >/dev/null 2>&1 &
+    pid=$!
+    sleep 7
+    say "$name"
+    kill $pid; sleep 2
+}
+say 01-desktop
+say 02-start-menu
+show 03-files lichu files
+show 04-browser lichu browser http://localhost:8000/
+show 05-terminal xterm -e sh -c 'neofetch; free -m; sleep 60'
+show 06-notepad lichu notepad /root/Документы/дела.txt
+show 07-calculator lichu calc
+show 08-reader lichu reader
+show 09-snake lichu snake
+echo старое >/root/черновик.txt
+python3 -B -c 'import importlib.machinery as m; l=m.SourceFileLoader("l","/usr/local/bin/lichu").load_module(); l.to_trash("/root/черновик.txt")' 2>/dev/null
+show 10-trash lichu trash
+echo "SHOT end" >/dev/ttyS0

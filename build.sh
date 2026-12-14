@@ -28,7 +28,7 @@ cp -r /src/files/. $ROOT/
 cp /tmp/repos $ROOT/etc/apk/repositories
 wget -O $ROOT/usr/share/lichu/neofetch \
     https://raw.githubusercontent.com/dylanaraps/neofetch/7.1.0/neofetch
-chmod +x $ROOT/etc/lichu/selftest $ROOT/etc/lichu/rc $ROOT/etc/lichu/down $ROOT/etc/lichu/session \
+chmod +x $ROOT/etc/lichu/shots $ROOT/etc/lichu/selftest $ROOT/etc/lichu/rc $ROOT/etc/lichu/down $ROOT/etc/lichu/session \
     $ROOT/etc/lichu/xinitrc $ROOT/usr/local/bin/* $ROOT/usr/share/lichu/neofetch
 
 # выбрасываем модули для того, чего в Lichu нет: звук, Wi-Fi, Bluetooth, ТВ-тюнеры,

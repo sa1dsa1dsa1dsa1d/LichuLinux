@@ -33,3 +33,4 @@ if [ -e /sys/class/net/eth0 ]; then
 fi
 # самопроверка: включается только параметром ядра lichu.test
 grep -q lichu.test /proc/cmdline && /etc/lichu/selftest >/dev/ttyS0 2>&1 &
+grep -q lichu.shots /proc/cmdline && /etc/lichu/shots >/dev/null 2>&1 &
