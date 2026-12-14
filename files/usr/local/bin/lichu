@@ -12,8 +12,8 @@ import time
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
-BG, FACE, INK = "#d9772b", "#f3e6d0", "#1b1512"
-ACCENT, PAPER, DARK = "#e07b25", "#fffaf0", "#2e221c"
+FACE, INK = "#2e221c", "#f6ead7"
+ACCENT, PAPER, DARK = "#e07b25", "#1b1512", "#0f0b09"
 FONT, BOLD, MONO = ("DejaVu Sans", 10), ("DejaVu Sans", 10, "bold"), ("DejaVu Sans Mono", 11)
 
 HOME = os.path.expanduser("~")
@@ -36,6 +36,7 @@ def window(title, size):
     for option, value in (("*background", FACE), ("*foreground", INK), ("*font", FONT),
                           ("*activeBackground", ACCENT), ("*selectBackground", ACCENT),
                           ("*selectForeground", INK), ("*highlightBackground", FACE),
+                          ("*insertBackground", INK), ("*activeForeground", DARK),
                           ("*Text.background", PAPER), ("*Entry.background", PAPER),
                           ("*Listbox.background", PAPER)):
         root.option_add(option, value)
@@ -615,7 +616,7 @@ def snake():
     root = window("Змейка", f"{cell * cols + 8}x{cell * rows + 36}+260+60")
     score = tk.Label(root, font=BOLD)
     score.pack()
-    canvas = tk.Canvas(root, width=cell * cols, height=cell * rows, bg=INK, highlightthickness=0)
+    canvas = tk.Canvas(root, width=cell * cols, height=cell * rows, bg=DARK, highlightthickness=0)
     canvas.pack()
     state = {}
 
@@ -636,7 +637,7 @@ def snake():
         canvas.delete("all")
         for i, (x, y) in enumerate(state["body"]):
             canvas.create_rectangle(x * cell + 1, y * cell + 1, (x + 1) * cell - 1, (y + 1) * cell - 1,
-                                    fill=FACE if i == 0 else ACCENT, outline="")
+                                    fill=INK if i == 0 else ACCENT, outline="")
         if state["food"]:
             x, y = state["food"]
             canvas.create_oval(x * cell + 3, y * cell + 3, (x + 1) * cell - 3, (y + 1) * cell - 3,
@@ -644,7 +645,7 @@ def snake():
         points = len(state["body"]) - 3
         score.configure(text=f"Очки: {points}    стрелки: ход, P: пауза, Enter: заново")
         if state["over"] or state["pause"]:
-            canvas.create_text(cell * cols / 2, cell * rows / 2, fill=PAPER, font=("DejaVu Sans", 20, "bold"),
+            canvas.create_text(cell * cols / 2, cell * rows / 2, fill=INK, font=("DejaVu Sans", 20, "bold"),
                                text="Конец игры" if state["over"] else "Нажмите стрелку")
 
     def step():
@@ -680,84 +681,17 @@ def browser(url=None):
     svetlyachok.run(window, toolbar, url)
 
 
-# ------------------------------------------------------------------ рабочий стол
-ICONS = [("Мои файлы", "files"), ("Корзина", "trash"), ("Блокнот", "notepad"),
-         ("Браузер", "browser"), ("Калькулятор", "calc"), ("Терминал", "term"), ("Читалка", "reader"), ("Змейка", "snake")]
-
-
-def icon(c, kind, x, y):
-    """Значки 40x40, нарисованные простыми фигурами."""
-    def box(a, b, d, e, fill, **kw):
-        c.create_rectangle(x + a, y + b, x + d, y + e, fill=fill, outline=INK, **kw)
-
-    def line(*p, fill=INK, width=2):
-        c.create_line(*[v + (x if i % 2 == 0 else y) for i, v in enumerate(p)], fill=fill, width=width)
-
-    if kind == "files":
-        box(3, 8, 18, 14, "#ffd27a")
-        box(3, 13, 37, 34, "#ffc04d")
-    elif kind == "trash":
-        box(10, 12, 30, 37, "#cdbfae")
-        box(7, 7, 33, 12, "#e8dccb")
-        for a in (15, 20, 25):
-            line(a, 17, a, 32)
-    elif kind in ("notepad", "reader"):
-        box(8, 3, 32, 37, PAPER)
-        for b in (11, 17, 23, 29):
-            line(12, b, 28, b, fill="#8a7a6c")
-        if kind == "reader":
-            box(8, 3, 14, 37, "#b8321f")
-    elif kind == "calc":
-        box(8, 3, 32, 37, DARK)
-        box(11, 6, 29, 13, "#cfe0b0")
-        for a in (12, 19, 25):
-            for b in (17, 24, 31):
-                box(a, b, a + 4, b + 4, ACCENT)
-    elif kind == "browser":                   # светлячок
-        c.create_oval(x + 4, y + 4, x + 36, y + 36, fill=DARK, outline=INK)
-        c.create_oval(x + 14, y + 17, x + 26, y + 31, fill="#ffd94a", outline="")
-        line(17, 17, 12, 9, fill=FACE)
-        line(23, 17, 28, 9, fill=FACE)
-    elif kind == "term":
-        box(3, 7, 37, 33, INK)
-        line(9, 13, 15, 18, 9, 23, fill=ACCENT)
-        line(18, 26, 28, 26, fill=PAPER)
-    else:
-        line(6, 32, 18, 32, 18, 20, 30, 20, 30, 9, fill="#2f6b2a", width=7)
-        box(27, 5, 34, 12, "#2f6b2a")
-
-
-def desktop():
+# ------------------------------------------------------------------ первый запуск
+def init():
     os.makedirs(DOCS, exist_ok=True)
     hello = os.path.join(DOCS, "привет.txt")
     if not os.path.exists(hello):
         with open(hello, "w", encoding="utf-8") as f:
-            f.write("Добро пожаловать в Lichu Linux!\n\nЭто живая система: она работает из памяти,\n"
-                    "и после выключения файлы не сохраняются.\n")
-    root = tk.Tk(className="lichudesktop")
-    w, h = root.winfo_screenwidth(), root.winfo_screenheight()
-    root.geometry(f"{w}x{h}+0+0")
-    root.attributes("-type", "desktop")
-    canvas = tk.Canvas(root, bg=BG, highlightthickness=0)
-    canvas.pack(fill="both", expand=True)
-    per_column = max(1, (h - 60) // 82)
-    for i, (label, kind) in enumerate(ICONS):
-        x, y = 42 + (i // per_column) * 112, 16 + (i % per_column) * 82
-        tag = f"icon-{kind}"
-        before = set(canvas.find_all())
-        canvas.create_rectangle(x - 30, y - 4, x + 70, y + 66, fill=BG, outline=BG)
-        icon(canvas, kind, x, y)
-        canvas.create_text(x + 20, y + 54, text=label, font=BOLD, fill=INK)
-        for item in set(canvas.find_all()) - before:
-            canvas.addtag_withtag(tag, item)
-        command = (lambda: subprocess.Popen(["xterm"])) if kind == "term" else (lambda k=kind: start(k))
-        canvas.tag_bind(tag, "<Double-Button-1>", lambda e, run=command: run())
-    canvas.create_text(w - 20, h - 50, text="Lichu Linux", anchor="se",
-                       font=("DejaVu Sans", 18, "bold"), fill="#7a3d0e")
-    root.mainloop()
+            f.write("Добро пожаловать в Lichu Linux!\n\nЭто живая система: изменения живут в памяти\n"
+                    "и после выключения не сохраняются.\n")
 
 
-PROGRAMS = {"desktop": desktop, "notepad": notepad, "calc": calc, "files": files,
+PROGRAMS = {"init": init, "notepad": notepad, "calc": calc, "files": files,
             "trash": trash, "reader": reader, "snake": snake, "browser": browser}
 
 if __name__ == "__main__":

@@ -1,12 +1,17 @@
 #!/bin/sh
 # Отчёт о загрузке в последовательный порт, для автоматической проверки
 for i in $(seq 1 90); do
-    pgrep -x icewm >/dev/null && pgrep -f 'lichu desktop' >/dev/null && break
+    pgrep -x lichu-shell >/dev/null && break
     sleep 1
 done
 sleep 15
-pgrep -x icewm >/dev/null && echo "TEST icewm ok"
-pgrep -f 'lichu desktop' >/dev/null && echo "TEST desktop ok"
+pgrep -x lichu-shell >/dev/null && echo "TEST shell ok"
+# окно программы должно открываться и не ронять оболочку
+DISPLAY=:0 LANG=C.UTF-8 /usr/local/bin/lichu calc >/dev/null 2>&1 &
+app=$!
+sleep 6
+kill -0 $app 2>/dev/null && pgrep -x lichu-shell >/dev/null && echo "TEST window ok"
+kill $app
 grep -q '^overlay / overlay' /proc/mounts && echo "TEST overlay ok"
 grep -E 'squashfs|^overlay' /proc/mounts
 free -m

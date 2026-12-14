@@ -17,7 +17,7 @@ run() {   # $1 - имя, дальше параметры подключения 
     done
     kill $pid; wait $pid 2>/dev/null || true
     tail -n 25 out/$name.log
-    for mark in "icewm ok" "desktop ok" "overlay ok" "udev restart ok" "DONE"; do
+    for mark in "shell ok" "window ok" "overlay ok" "udev restart ok" "DONE"; do
         grep -q "TEST $mark" out/$name.log || { echo "ПРОВАЛ $name: нет '$mark'"; exit 1; }
     done
 }
@@ -52,7 +52,12 @@ head, size, depth, data = open(sys.argv[1], "rb").read().split(b"\n", 3)
 total = len(data) // 3
 colors = Counter(data[i:i + 3] for i in range(0, total * 3, 3))
 print("экран", size.decode(), [(c.hex(), 100 * n // total) for c, n in colors.most_common(3)])
-sys.exit(colors[b"\xd9\x77\x2b"] <= total // 2)
+# верхняя строка пикселей должна быть цветом панели, ниже разноцветные обои
+width = int(size.split()[0])
+row = data[5 * width * 3:6 * width * 3]
+panel = sum(row[i:i + 3] == b"\x15\x10\x0d" for i in range(0, len(row), 3))
+print(f"панель: {100 * panel // width}%, цветов на экране: {len(colors)}")
+sys.exit(panel < width // 2 or len(colors) < 12)
 PY
     # если стола нет, печатаем то, что написано на экране
     if ! grep -q 'TEST DONE' out/grub$n.log && command -v tesseract >/dev/null; then

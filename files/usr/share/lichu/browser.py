@@ -275,7 +275,7 @@ def run(window, toolbar, start=None):
     view.tag_configure("bold", font=("DejaVu Sans", 11, "bold"))
     view.tag_configure("italic", font=("DejaVu Sans", 11, "italic"))
     view.tag_configure("mono", font=("DejaVu Sans Mono", 10))
-    view.tag_configure("link", foreground="#a4470a", underline=True)
+    view.tag_configure("link", foreground="#f08a2c", underline=True)
     view.tag_bind("link", "<Enter>", lambda e: view.configure(cursor="hand2"))
     view.tag_bind("link", "<Leave>", lambda e: view.configure(cursor="arrow"))
     root.bind("<Alt-Left>", lambda e: step(back, ahead))

@@ -40,7 +40,7 @@
 ## Возможности
 
 - Простая загрузка: busybox init и один скрипт вместо OpenRC и systemd
-- Оконный менеджер IceWM со своей чёрно-оранжевой темой и кнопкой «Пуск»
+- Своя оболочка на C: окна, верхняя панель с кнопкой «Пуск», часы и обои
 - Блокнот, калькулятор, файлы, корзина, читалка и терминал
 - Браузер «Светлячок»: текст и ссылки, без JavaScript и картинок
 - Змейка
@@ -110,8 +110,7 @@ qemu-system-x86_64 -m 2G -cdrom lichu.iso
 
 ## Благодарности
 
-[Alpine Linux](https://alpinelinux.org), [IceWM](https://ice-wm.org),
-[neofetch](https://github.com/dylanaraps/neofetch) (Dylan Araps, MIT).
+[Alpine Linux](https://alpinelinux.org), [neofetch](https://github.com/dylanaraps/neofetch) (Dylan Araps, MIT).
 
 ## Участие ИИ
 

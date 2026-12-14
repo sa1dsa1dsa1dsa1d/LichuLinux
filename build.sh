@@ -14,17 +14,23 @@ cp /etc/apk/keys/* $ROOT/etc/apk/keys/
 apk add --root $ROOT --initdb --no-cache --repositories-file /etc/apk/repositories \
     alpine-baselayout alpine-keys alpine-release apk-tools busybox busybox-binsh musl-utils \
     linux-lts mkinitfs linux-firmware-none linux-firmware-amdgpu eudev bash \
-    xorg-server xinit xrdb xsetroot setxkbmap xf86-input-libinput \
-    icewm xterm font-misc-misc font-dejavu python3 python3-tkinter ca-certificates-bundle
+    xorg-server xinit xrdb setxkbmap libx11 libxft xf86-input-libinput \
+    xterm font-misc-misc font-dejavu python3 python3-tkinter ca-certificates-bundle
 
 # из прошивок AMD оставляем только Stoney Ridge (ноутбуки HP 15-rb0xx),
 # чтобы образ не разрастался; для другой видеокарты AMD уберите эту строку
 find $ROOT -path '*firmware/amdgpu/*' ! -name 'stoney*' ! -type d -delete
 echo "Прошивки AMD: $(find $ROOT -path '*firmware/amdgpu/stoney*' | wc -l)"
+# своя оболочка собирается здесь же, в образ попадает только готовая программа
+apk add --no-cache gcc musl-dev libx11-dev libxft-dev pkgconf
+gcc -Os -s -Wall -Wextra -o /tmp/lichu-shell /src/shell/lichu-shell.c $(pkg-config --cflags --libs x11 xft)
+
 cp $ROOT/boot/vmlinuz-lts $ISO/boot/vmlinuz
 rm -rf $ROOT/boot/*
 cp /etc/apk/repositories /tmp/repos
 cp -r /src/files/. $ROOT/
+mkdir -p $ROOT/usr/local/bin
+cp /tmp/lichu-shell $ROOT/usr/local/bin/lichu-shell
 cp /tmp/repos $ROOT/etc/apk/repositories
 wget -O $ROOT/usr/share/lichu/neofetch \
     https://raw.githubusercontent.com/dylanaraps/neofetch/7.1.0/neofetch

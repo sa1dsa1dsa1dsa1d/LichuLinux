@@ -3,7 +3,7 @@
 # в последовательный порт, когда снимать. В основную ветку не входит.
 export HOME=/root DISPLAY=:0 LANG=C.UTF-8 PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 cd /root
-for i in $(seq 1 90); do pgrep -f 'lichu desktop' >/dev/null && break; sleep 1; done
+for i in $(seq 1 90); do pgrep -x lichu-shell >/dev/null && break; sleep 1; done
 sleep 12
 mkdir -p Документы/Учёба Документы/Фото
 printf 'Список дел\n\n1. Показать Lichu преподавателю\n2. Уместиться в 1 ГБ памяти\n3. Нарисовать свою оболочку\n' > Документы/дела.txt
