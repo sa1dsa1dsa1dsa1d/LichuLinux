@@ -3,7 +3,6 @@ prog "Калькулятор" - lichu calc
 prog "Терминал" - xterm
 prog "Мои файлы" - lichu files
 prog "Читалка" - lichu reader
-prog "Просмотр PDF" - zathura
 prog "Змейка" - lichu snake
 prog "Корзина" - lichu trash
 separator

@@ -14,8 +14,8 @@ cp /etc/apk/keys/* $ROOT/etc/apk/keys/
 apk add --root $ROOT --initdb --no-cache --repositories-file /etc/apk/repositories \
     alpine-baselayout alpine-keys alpine-release apk-tools busybox busybox-binsh musl-utils \
     linux-lts mkinitfs linux-firmware-none linux-firmware-amdgpu eudev bash \
-    xorg-server xinit xrdb xsetroot setxkbmap xf86-input-libinput mesa-dri-gallium \
-    icewm xterm font-misc-misc font-dejavu python3 python3-tkinter zathura zathura-pdf-mupdf
+    xorg-server xinit xrdb xsetroot setxkbmap xf86-input-libinput \
+    icewm xterm font-misc-misc font-dejavu python3 python3-tkinter
 
 # из прошивок AMD оставляем только Stoney Ridge (ноутбуки HP 15-rb0xx),
 # чтобы образ не разрастался; для другой видеокарты AMD уберите эту строку
@@ -31,8 +31,27 @@ wget -O $ROOT/usr/share/lichu/neofetch \
 chmod +x $ROOT/etc/lichu/selftest $ROOT/etc/lichu/rc $ROOT/etc/lichu/down $ROOT/etc/lichu/session \
     $ROOT/etc/lichu/xinitrc $ROOT/usr/local/bin/* $ROOT/usr/share/lichu/neofetch
 
-# маленький initramfs: только драйверы дисков и наш скрипт initramfs-init
+# выбрасываем модули для того, чего в Lichu нет: звук, Wi-Fi, Bluetooth, ТВ-тюнеры,
+# серверное железо, редкие сети и файловые системы. Зависимости остальных сохраняются.
 KVER=$(ls $ROOT/lib/modules)
+DROP='^kernel/(sound/|net/(bluetooth|wireless|mac80211|sctp|tipc|dccp|rds|can|ax25|netrom|rose|appletalk|atm|x25|ceph|sunrpc|9p|batman-adv|openvswitch|l2tp|nfc|6lowpan|ieee802154)/'
+DROP="$DROP"'|drivers/(staging|infiniband|isdn|bluetooth|iio|comedi|atm|fpga|firewire|media/(usb|pci|platform|tuners|dvb-frontends|radio|i2c)|net/(wireless|can|wan|hamradio|arcnet|fddi|ieee802154|wwan))/'
+DROP="$DROP"'|drivers/net/ethernet/(mellanox|chelsio|qlogic|netronome|cavium|hisilicon|huawei|pensando|sfc|fungible|google|amazon|microsoft)/'
+DROP="$DROP"'|drivers/scsi/(lpfc|qla2xxx|qla4xxx|bfa|csiostor|qedf|qedi|be2iscsi|bnx2fc)/'
+DROP="$DROP"'|fs/(nfs|nfsd|smb|ceph|gfs2|ocfs2|xfs|btrfs|jfs|afs|coda|orangefs|f2fs|ubifs|jffs2)/)'
+awk -v drop="$DROP" '{m=$1; sub(/:$/,"",m); all[m]=1
+     if (m !~ drop) { keep[m]=1; for (i=2;i<=NF;i++) keep[$i]=1 } }
+     END { for (m in all) if (!(m in keep)) print m }' $ROOT/lib/modules/$KVER/modules.dep > /tmp/drop
+echo "SIZE dropped_modules=$(wc -l < /tmp/drop)"
+while read -r m; do rm "$ROOT/lib/modules/$KVER/$m"; done < /tmp/drop
+chroot $ROOT depmod $KVER
+
+# документация, переводы и части Python, которые никто не запускает
+rm -rf $ROOT/usr/share/man $ROOT/usr/share/doc $ROOT/usr/share/gtk-doc $ROOT/usr/share/locale \
+    $ROOT/var/cache/apk/* $ROOT/usr/lib/python3*/idlelib $ROOT/usr/lib/python3*/ensurepip \
+    $ROOT/usr/lib/python3*/turtledemo $ROOT/usr/lib/python3*/pydoc_data
+
+# маленький initramfs: только драйверы дисков и наш скрипт initramfs-init
 printf '%s\n' kernel/fs/overlayfs kernel/fs/squashfs kernel/fs/isofs kernel/fs/fat \
     kernel/fs/nls 'kernel/drivers/block/loop.ko*' > $ROOT/etc/mkinitfs/features.d/lichu.modules
 [ -e $ROOT/dev/null ] || mknod -m 666 $ROOT/dev/null c 1 3

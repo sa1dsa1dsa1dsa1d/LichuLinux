@@ -243,7 +243,7 @@ def files(folder=None):
             folder[0] = path
             refresh()
         elif path.lower().endswith(".pdf"):
-            subprocess.Popen(["zathura", path])
+            messagebox.showinfo("Мои файлы", "Просмотр PDF убран, чтобы система была легче.")
         else:
             start("notepad", path)
 
