@@ -17,7 +17,7 @@ run() {   # $1 - имя, дальше параметры подключения 
     done
     kill $pid; wait $pid 2>/dev/null || true
     tail -n 25 out/$name.log
-    for mark in "icewm ok" "desktop ok" "overlay ok" "DONE"; do
+    for mark in "icewm ok" "desktop ok" "overlay ok" "udev restart ok" "DONE"; do
         grep -q "TEST $mark" out/$name.log || { echo "ПРОВАЛ $name: нет '$mark'"; exit 1; }
     done
 }
@@ -43,6 +43,8 @@ for n in $(seq 1 30); do
         $QEMU -cdrom out/test.iso -monitor stdio -serial file:out/grub$n.log >/dev/null
     grep -E 'XLOG.*(\(EE\)|using drv|no screens)|card|fb0|TEST DONE' out/grub$n.log | cut -c1-200 || true
     grep -q 'TEST DONE' out/grub$n.log || echo "нет отчёта из системы"
+    grep -q 'TEST udev restart ok' out/grub$n.log || { echo "udevd не перезапустился"; bad=$((bad+1)); }
+    grep 'udevd_crashed_at_boot' out/grub$n.log || true
     python3 - out/screen$n.ppm <<'PY' || bad=$((bad+1))
 import sys
 from collections import Counter

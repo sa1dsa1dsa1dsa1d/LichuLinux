@@ -8,9 +8,23 @@ mount -t devpts devpts /dev/pts
 mount -t tmpfs shm /dev/shm
 mount -t tmpfs run /run
 hostname lichu
-udevd --daemon                       # подгружает драйверы
-udevadm trigger --action=add
-udevadm settle
+# udevd подгружает драйверы. Изредка он падает при запуске (segfault), поэтому
+# держим его под присмотром: перезапускаем и заново объявляем устройства.
+(
+    while :; do
+        rm -f /run/udev/control
+        udevd &
+        pid=$!
+        for i in $(seq 50); do [ -e /run/udev/control ] && break; sleep 0.1; done
+        udevadm trigger --action=add
+        touch /run/lichu-triggered
+        wait $pid
+        echo "lichu: udevd остановился, перезапускаю" >/dev/kmsg
+        sleep 1
+    done
+) >/dev/null 2>&1 &
+for i in $(seq 100); do [ -e /run/lichu-triggered ] && break; sleep 0.1; done
+udevadm settle --timeout=20          # не ждём вечно, даже если служба упала
 ip link set lo up
 # сеть настраивается в фоне и не задерживает рабочий стол
 if [ -e /sys/class/net/eth0 ]; then

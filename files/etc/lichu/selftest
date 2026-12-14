@@ -18,4 +18,9 @@ grep -E '\(EE\)|\(WW\)|modeset|glamor|FBDEV|simpledrm|bochs' /var/log/Xorg.0.log
 python3 -c 'import sys; sys.dont_write_bytecode = True; sys.path.insert(0, "/usr/share/lichu")
 import browser; url, kind, text = browser.fetch("https://example.com/")
 print("TEST net ok", len(text))' 2>&1 | tail -n 2
+dmesg | grep -q 'udevd.*segfault' && echo "STAT udevd_crashed_at_boot=1"
+# проверяем присмотр: убиваем службу и ждём, что она вернётся
+killall -9 udevd
+sleep 5
+pidof udevd >/dev/null && echo "TEST udev restart ok"
 echo "TEST DONE"
