@@ -12,12 +12,31 @@
 
 ## Скриншоты
 
-Сняты в тестовом окружении на Ubuntu, а не из собранного ISO.
-Внешний вид самой системы может отличаться.
+Сняты автоматически с загруженного ISO в эмуляторе QEMU (1 ГБ памяти).
+Это версия из ветки [`browser`](https://github.com/sa1dsa1dsa1dsa1d/LichuLinux/tree/browser): squashfs, новый файловый менеджер и браузер пока не перенесены в `main`.
 
-![Рабочий стол Lichu](docs/desktop.png)
-
-![neofetch с логотипом-личи (в поле OS указана тестовая Ubuntu)](docs/neofetch.png)
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/screenshots/01-desktop.png" alt="Рабочий стол"><br>Рабочий стол</td>
+<td width="50%" align="center"><img src="docs/screenshots/02-start-menu.png" alt="Меню «Пуск»"><br>Меню «Пуск»</td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="docs/screenshots/03-files.png" alt="Новый файловый менеджер"><br>Новый файловый менеджер</td>
+<td width="50%" align="center"><img src="docs/screenshots/04-browser.png" alt="Браузер «Светлячок»"><br>Браузер «Светлячок»</td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="docs/screenshots/05-terminal.png" alt="Терминал и neofetch"><br>Терминал и neofetch</td>
+<td width="50%" align="center"><img src="docs/screenshots/06-notepad.png" alt="Блокнот"><br>Блокнот</td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="docs/screenshots/07-calculator.png" alt="Калькулятор"><br>Калькулятор</td>
+<td width="50%" align="center"><img src="docs/screenshots/08-reader.png" alt="Читалка"><br>Читалка</td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="docs/screenshots/09-snake.png" alt="Змейка"><br>Змейка</td>
+<td width="50%" align="center"><img src="docs/screenshots/10-trash.png" alt="Корзина"><br>Корзина</td>
+</tr>
+</table>
 
 ## Возможности
 
