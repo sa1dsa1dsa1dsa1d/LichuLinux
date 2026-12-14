@@ -25,17 +25,29 @@ run cd -cdrom lichu.iso
 run usb -drive file=lichu.iso,format=raw,if=none,id=stick,readonly=on \
     -device qemu-xhci -device usb-storage,drive=stick
 
-# обычная загрузка через GRUB: на экране должен появиться оранжевый стол
-echo "=== grub"
-(sleep 100; echo "screendump out/screen.ppm"; sleep 3; echo quit) |
-    $QEMU -cdrom lichu.iso -monitor stdio >/dev/null
-python3 - <<'PY'
+# обычная загрузка через GRUB, несколько раз подряд: ловим плавающие сбои.
+# В копии образа к параметрам ядра добавлен отчёт в последовательный порт.
+xorriso -osirrox on -indev lichu.iso -extract /boot/grub/grub.cfg out/grub.cfg 2>/dev/null
+chmod u+w out/grub.cfg
+sed -i 's/quiet loglevel=3/quiet loglevel=3 console=ttyS0 console=tty0 lichu.test/' out/grub.cfg
+rm -f out/test.iso
+xorriso -indev lichu.iso -outdev out/test.iso -boot_image any replay \
+    -map out/grub.cfg /boot/grub/grub.cfg >/dev/null 2>&1
+bad=0
+for n in 1 2 3 4 5; do
+    echo "=== grub $n"
+    (sleep 70; echo "screendump out/screen$n.ppm"; sleep 3; echo quit) |
+        $QEMU -cdrom out/test.iso -monitor stdio -serial file:out/grub$n.log >/dev/null
+    grep -E 'XLOG.*(\(EE\)|using drv|no screens)|card|fb0|TEST DONE' out/grub$n.log | cut -c1-200 || true
+    python3 - out/screen$n.ppm <<'PY' || bad=$((bad+1))
+import sys
 from collections import Counter
-head, size, depth, data = open("out/screen.ppm", "rb").read().split(b"\n", 3)
+head, size, depth, data = open(sys.argv[1], "rb").read().split(b"\n", 3)
 total = len(data) // 3
 colors = Counter(data[i:i + 3] for i in range(0, total * 3, 3))
-print("экран", size.decode(), [(c.hex(), 100 * n // total) for c, n in colors.most_common(4)])
-orange = colors[b"\xd9\x77\x2b"]
-print(f"оранжевых точек: {100 * orange // total}%")
-assert orange > total // 2, "рабочий стол не появился"
+print("экран", size.decode(), [(c.hex(), 100 * n // total) for c, n in colors.most_common(3)])
+sys.exit(colors[b"\xd9\x77\x2b"] <= total // 2)
 PY
+done
+echo "=== неудачных загрузок: $bad из 5"
+[ $bad -eq 0 ]
