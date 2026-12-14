@@ -27,15 +27,13 @@ run usb -drive file=lichu.iso,format=raw,if=none,id=stick,readonly=on \
 
 # обычная загрузка через GRUB, несколько раз подряд: ловим плавающие сбои.
 # В копии образа к параметрам ядра добавлен отчёт в последовательный порт.
-7z e -y -oout lichu.iso boot/grub/grub.cfg >/dev/null
-chmod u+w out/grub.cfg
-sed -i 's/quiet loglevel=3/quiet loglevel=3 console=ttyS0 console=tty0 lichu.test/' out/grub.cfg
-rm -f out/test.iso
-# xorriso возвращает ненулевой код и на предупреждениях, поэтому проверяем результат сами
-xorriso -indev lichu.iso -outdev out/test.iso -boot_image any replay -overwrite on \
-    -map out/grub.cfg /boot/grub/grub.cfg >out/xorriso.log 2>&1 || true
-7z e -so out/test.iso boot/grub/grub.cfg | grep -q lichu.test ||
-    { tail -n 15 out/xorriso.log; echo "не удалось подготовить тестовый образ"; exit 1; }
+# строка заменяется на такую же по длине, поэтому структура образа не меняется
+python3 - <<'PY'
+data = open("lichu.iso", "rb").read()
+old, new = b"quiet loglevel=3", b"lichu.test".ljust(16)
+assert data.count(old) == 1, "не нашёл строку параметров ядра"
+open("out/test.iso", "wb").write(data.replace(old, new))
+PY
 bad=0
 for n in 1 2 3 4 5; do
     echo "=== grub $n"
