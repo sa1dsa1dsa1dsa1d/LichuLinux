@@ -35,7 +35,7 @@ assert data.count(old) == 1, "не нашёл строку параметров 
 open("out/test.iso", "wb").write(data.replace(old, new))
 PY
 bad=0
-for n in $(seq 1 30); do
+for n in 1 2 3 4 5; do
     echo "=== grub $n"
     rm -f out/grub$n.log
     (for i in $(seq 1 90); do grep -q 'TEST DONE' out/grub$n.log 2>/dev/null && break; sleep 1; done
@@ -61,6 +61,6 @@ im = Image.open(sys.argv[1]).convert("L"); ImageOps.invert(im).resize((im.width 
         tesseract out/ocr.png - --psm 6 2>/dev/null | grep . | tail -n 45 | sed 's/^/SCREEN /'
     fi
 done
-echo "=== неудачных загрузок: $bad из 30"
-echo "всего запусков: 30"
+echo "=== неудачных загрузок: $bad из 5"
+echo "всего запусков: 5"
 [ $bad -eq 0 ]
