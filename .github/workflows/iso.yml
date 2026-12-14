@@ -5,6 +5,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -qq python3-tk >/dev/null && /usr/bin/python3 test/files.py
       - run: docker run --rm -v "$PWD:/src" alpine:3.25 sh /src/build.sh
       - uses: actions/upload-artifact@v4
         with:
