@@ -13,4 +13,6 @@ free -m
 echo "STAT uptime_s=$(cut -d' ' -f1 /proc/uptime) processes=$(ls -d /proc/[0-9]* | wc -l) modules=$(wc -l < /proc/modules)"
 echo "STAT system_mib=$(df -m /media/lichu | awk 'END{print $3}')"
 ps -o rss,comm | sort -rn | head -8
+ls /dev/dri /dev/fb* 2>&1
+grep -E '\(EE\)|\(WW\)|modeset|glamor|FBDEV|simpledrm|bochs' /var/log/Xorg.0.log | head -30 | sed 's/^/XLOG /'
 echo "TEST DONE"

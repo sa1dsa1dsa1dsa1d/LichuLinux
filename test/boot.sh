@@ -30,9 +30,12 @@ echo "=== grub"
 (sleep 100; echo "screendump out/screen.ppm"; sleep 3; echo quit) |
     $QEMU -cdrom lichu.iso -monitor stdio >/dev/null
 python3 - <<'PY'
-data = open("out/screen.ppm", "rb").read().split(b"\n", 3)[3]
+from collections import Counter
+head, size, depth, data = open("out/screen.ppm", "rb").read().split(b"\n", 3)
 total = len(data) // 3
-orange = sum(data[i:i + 3] == b"\xd9\x77\x2b" for i in range(0, total * 3, 3))
+colors = Counter(data[i:i + 3] for i in range(0, total * 3, 3))
+print("экран", size.decode(), [(c.hex(), 100 * n // total) for c, n in colors.most_common(4)])
+orange = colors[b"\xd9\x77\x2b"]
 print(f"оранжевых точек: {100 * orange // total}%")
 assert orange > total // 2, "рабочий стол не появился"
 PY
