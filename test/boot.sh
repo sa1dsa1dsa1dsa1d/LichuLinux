@@ -35,9 +35,11 @@ assert data.count(old) == 1, "не нашёл строку параметров 
 open("out/test.iso", "wb").write(data.replace(old, new))
 PY
 bad=0
-for n in $(seq 1 12); do
+for n in $(seq 1 30); do
     echo "=== grub $n"
-    (sleep 70; echo "screendump out/screen$n.ppm"; sleep 3; echo quit) |
+    rm -f out/grub$n.log
+    (for i in $(seq 1 90); do grep -q 'TEST DONE' out/grub$n.log 2>/dev/null && break; sleep 1; done
+     sleep 3; echo "screendump out/screen$n.ppm"; sleep 3; echo quit) |
         $QEMU -cdrom out/test.iso -monitor stdio -serial file:out/grub$n.log >/dev/null
     grep -E 'XLOG.*(\(EE\)|using drv|no screens)|card|fb0|TEST DONE' out/grub$n.log | cut -c1-200 || true
     grep -q 'TEST DONE' out/grub$n.log || echo "нет отчёта из системы"
@@ -57,6 +59,6 @@ im = Image.open(sys.argv[1]).convert("L"); ImageOps.invert(im).resize((im.width 
         tesseract out/ocr.png - --psm 6 2>/dev/null | grep . | tail -n 45 | sed 's/^/SCREEN /'
     fi
 done
-echo "=== неудачных загрузок: $bad из 12"
-echo "всего запусков: 12"
+echo "=== неудачных загрузок: $bad из 30"
+echo "всего запусков: 30"
 [ $bad -eq 0 ]
