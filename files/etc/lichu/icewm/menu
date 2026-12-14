@@ -2,6 +2,7 @@ prog "Блокнот" - lichu notepad
 prog "Калькулятор" - lichu calc
 prog "Терминал" - xterm
 prog "Мои файлы" - lichu files
+prog "Браузер" - lichu browser
 prog "Читалка" - lichu reader
 prog "Змейка" - lichu snake
 prog "Корзина" - lichu trash

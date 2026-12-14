@@ -673,9 +673,16 @@ def snake():
     root.mainloop()
 
 
+def browser(url=None):
+    sys.path.insert(0, "/usr/share/lichu")
+    sys.dont_write_bytecode = True
+    import browser as svetlyachok           # грузится только когда нужен
+    svetlyachok.run(window, toolbar, url)
+
+
 # ------------------------------------------------------------------ рабочий стол
 ICONS = [("Мои файлы", "files"), ("Корзина", "trash"), ("Блокнот", "notepad"),
-         ("Калькулятор", "calc"), ("Терминал", "term"), ("Читалка", "reader"), ("Змейка", "snake")]
+         ("Браузер", "browser"), ("Калькулятор", "calc"), ("Терминал", "term"), ("Читалка", "reader"), ("Змейка", "snake")]
 
 
 def icon(c, kind, x, y):
@@ -706,6 +713,11 @@ def icon(c, kind, x, y):
         for a in (12, 19, 25):
             for b in (17, 24, 31):
                 box(a, b, a + 4, b + 4, ACCENT)
+    elif kind == "browser":                   # светлячок
+        c.create_oval(x + 4, y + 4, x + 36, y + 36, fill=DARK, outline=INK)
+        c.create_oval(x + 14, y + 17, x + 26, y + 31, fill="#ffd94a", outline="")
+        line(17, 17, 12, 9, fill=FACE)
+        line(23, 17, 28, 9, fill=FACE)
     elif kind == "term":
         box(3, 7, 37, 33, INK)
         line(9, 13, 15, 18, 9, 23, fill=ACCENT)
@@ -746,7 +758,7 @@ def desktop():
 
 
 PROGRAMS = {"desktop": desktop, "notepad": notepad, "calc": calc, "files": files,
-            "trash": trash, "reader": reader, "snake": snake}
+            "trash": trash, "reader": reader, "snake": snake, "browser": browser}
 
 if __name__ == "__main__":
     name = sys.argv[1] if len(sys.argv) > 1 else ""
