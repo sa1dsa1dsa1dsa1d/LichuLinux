@@ -35,7 +35,7 @@ assert data.count(old) == 1, "не нашёл строку параметров 
 open("out/test.iso", "wb").write(data.replace(old, new))
 PY
 bad=0
-for n in 1 2 3 4 5; do
+for n in $(seq 1 12); do
     echo "=== grub $n"
     (sleep 70; echo "screendump out/screen$n.ppm"; sleep 3; echo quit) |
         $QEMU -cdrom out/test.iso -monitor stdio -serial file:out/grub$n.log >/dev/null
@@ -50,6 +50,13 @@ colors = Counter(data[i:i + 3] for i in range(0, total * 3, 3))
 print("экран", size.decode(), [(c.hex(), 100 * n // total) for c, n in colors.most_common(3)])
 sys.exit(colors[b"\xd9\x77\x2b"] <= total // 2)
 PY
+    # если стола нет, печатаем то, что написано на экране
+    if ! grep -q 'TEST DONE' out/grub$n.log && command -v tesseract >/dev/null; then
+        python3 -c 'import sys; from PIL import Image, ImageOps
+im = Image.open(sys.argv[1]).convert("L"); ImageOps.invert(im).resize((im.width * 2, im.height * 2)).save("out/ocr.png")' out/screen$n.ppm
+        tesseract out/ocr.png - --psm 6 2>/dev/null | grep . | tail -n 45 | sed 's/^/SCREEN /'
+    fi
 done
-echo "=== неудачных загрузок: $bad из 5"
+echo "=== неудачных загрузок: $bad из 12"
+echo "всего запусков: 12"
 [ $bad -eq 0 ]

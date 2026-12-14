@@ -15,7 +15,7 @@ jobs:
       - name: Boot test (1 GB)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-x86 p7zip-full >/dev/null
+          sudo apt-get install -y -qq qemu-system-x86 p7zip-full tesseract-ocr python3-pil >/dev/null
           sudo chmod 666 /dev/kvm || true
           sh test/boot.sh
       - uses: actions/upload-artifact@v4
