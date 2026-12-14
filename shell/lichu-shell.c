@@ -462,13 +462,7 @@ static void drag(struct client *c, int resize, int start_x, int start_y) {
                      GrabModeAsync, None, resize ? size_cursor : move_cursor,
                      CurrentTime) != GrabSuccess)
         return;
-    /* кнопку могли отпустить ещё до захвата указателя: тогда тащить нечего,
-       иначе окно «прилипло» бы к курсору */
-    Window from, under;
-    int rx, ry, wx, wy;
-    unsigned buttons = 0;
-    XQueryPointer(dpy, root, &from, &under, &rx, &ry, &wx, &wy, &buttons);
-    for (XEvent e; buttons & Button1Mask;) {
+    for (XEvent e;;) {
         XMaskEvent(dpy, PointerMotionMask | ButtonReleaseMask | ExposureMask, &e);
         if (e.type == ButtonRelease) break;
         if (e.type == Expose) {
