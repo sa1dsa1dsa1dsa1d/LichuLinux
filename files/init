@@ -1,3 +1,0 @@
-#!/bin/sh
-mount -t devtmpfs dev /dev
-exec /sbin/init

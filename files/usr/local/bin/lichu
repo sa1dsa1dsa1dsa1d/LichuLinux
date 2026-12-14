@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 import tkinter as tk
-from tkinter import messagebox, simpledialog
+from tkinter import messagebox, simpledialog, ttk
 
 BG, FACE, INK = "#d9772b", "#f3e6d0", "#1b1512"
 ACCENT, PAPER, DARK = "#e07b25", "#fffaf0", "#2e221c"
@@ -217,61 +217,328 @@ def calc():
     root.mainloop()
 
 
-def files(folder=None):
-    folder = [folder or DOCS]
-    root = window("Мои файлы", "480x340+200+100")
-    listing = tk.Listbox(root, bd=2, relief="sunken")
-    names = []
+# ------------------------------------------------------------------ файлы
+CLIPBOARD = os.path.join(HOME, ".lichu-clipboard")
 
-    def refresh():
-        names[:] = sorted(os.listdir(folder[0]), key=str.lower)
-        listing.delete(0, "end")
-        for name in names:
-            mark = "▣ " if os.path.isdir(os.path.join(folder[0], name)) else "▤ "
-            listing.insert("end", mark + name)
-        root.title(f"Мои файлы - {folder[0]}")
 
-    def selected():
-        choice = listing.curselection()
-        return os.path.join(folder[0], names[choice[0]]) if choice else None
+def human(size):
+    for unit in ("Б", "КБ", "МБ"):
+        if size < 1024:
+            return f"{size:.0f} {unit}" if unit == "Б" else f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} ГБ"
 
-    def open_item(_=None):
-        path = selected()
-        if not path:
-            return
-        if os.path.isdir(path):
-            folder[0] = path
-            refresh()
-        elif path.lower().endswith(".pdf"):
-            subprocess.Popen(["zathura", path])
+
+def inside(path, folder):
+    """path совпадает с folder или лежит внутри неё."""
+    path, folder = os.path.realpath(path), os.path.realpath(folder)
+    return os.path.commonpath([path, folder]) == folder
+
+
+def protected(path):
+    """Мы работаем под root, поэтому системное удалить или переместить не даём."""
+    full = os.path.abspath(path)
+    return (os.path.dirname(full) == "/" or inside(HOME, full) or inside(TRASH, full)
+            or full == DOCS)
+
+
+def free_name(folder, name):
+    """Свободное имя в папке: ничего не перезаписываем."""
+    base, ext = os.path.splitext(name)
+    target, n = os.path.join(folder, name), 1
+    while os.path.lexists(target):
+        n += 1
+        target = os.path.join(folder, f"{base} ({n}){ext}")
+    return target
+
+
+def paste(paths, folder, move):
+    for source in paths:
+        if os.path.isdir(source) and not os.path.islink(source) and inside(folder, source):
+            raise OSError("нельзя вставить папку в саму себя")
+        if move and protected(source):
+            raise OSError(f"{source}: это системное, переместить нельзя")
+        if move and os.path.dirname(source) == folder:
+            continue
+        target = free_name(folder, os.path.basename(source))
+        if move:
+            shutil.move(source, target)
+        elif os.path.islink(source):
+            os.symlink(os.readlink(source), target)
+        elif os.path.isdir(source):
+            shutil.copytree(source, target, symlinks=True)
+        elif os.path.isfile(source):
+            shutil.copy2(source, target)
         else:
-            start("notepad", path)
+            raise OSError(f"{source}: такой объект копировать нельзя")
 
-    def up():
-        folder[0] = os.path.dirname(folder[0])
+
+def files(start_folder=None):
+    root = window("Мои файлы", "720x440+150+60")
+    here = [os.path.abspath(start_folder or DOCS)]
+    back, ahead = [], []
+    order = ["name", False]                      # столбец сортировки, обратный порядок
+    hidden = tk.BooleanVar(value=False)
+    address, query = tk.StringVar(), tk.StringVar()
+
+    def picture(rows, colors):
+        image = tk.PhotoImage(master=root, width=16, height=16)
+        for y, row in enumerate(rows):
+            for x, ch in enumerate(row):
+                if ch in colors:
+                    image.put(colors[ch], (x, y))
+        return image
+
+    folder_icon = picture([""] * 3 + [" ####", " #oooo######"] + [" #oooooooooooo#"] * 8 +
+                          [" ##############"], {"#": INK, "o": "#ffc04d"})
+    file_icon = picture([""] + ["   ##########"] + ["   #oooooooo#", "   #o------o#"] * 6 +
+                        ["   ##########"], {"#": INK, "o": PAPER, "-": "#8a7a6c"})
+
+    style = ttk.Style(root)
+    style.theme_use("default")
+    style.configure("Treeview", background=PAPER, fieldbackground=PAPER, foreground=INK,
+                    rowheight=22, font=FONT)
+    style.configure("Treeview.Heading", background=FACE, foreground=INK, font=BOLD)
+    style.map("Treeview", background=[("selected", ACCENT)], foreground=[("selected", INK)])
+
+    # ---- действия
+    def selected():
+        return list(table.selection())
+
+    def show_error(error):
+        messagebox.showerror("Мои файлы", str(error), parent=root)
+
+    def go(folder, remember=True):
+        folder = os.path.abspath(os.path.expanduser(folder))
+        try:
+            os.listdir(folder)
+        except OSError as error:
+            show_error(error)
+            address.set(here[0])
+            return
+        if remember and folder != here[0]:
+            back.append(here[0])
+            ahead.clear()
+        here[0] = folder
+        query.set("")
         refresh()
 
-    def new():
-        name = ask_name(root, "Новый файл", "новый.txt")
-        if name:
-            open(os.path.join(folder[0], name), "a").close()
-            refresh()
+    def step(source, target):
+        if source:
+            target.append(here[0])
+            go(source.pop(), remember=False)
 
-    def delete(_=None):
-        path = selected()
-        if path:
+    def refresh(*_):
+        keep = selected()
+        rows, needle = [], query.get().lower()
+        try:
+            names = os.listdir(here[0])
+        except OSError:
+            here[0], names = HOME, os.listdir(HOME)
+        for name in names:
+            if (name.startswith(".") and not hidden.get()) or needle not in name.lower():
+                continue
+            path = os.path.join(here[0], name)
             try:
-                to_trash(path)
-            except OSError as error:
-                messagebox.showerror("Мои файлы", str(error))
-            refresh()
+                info = os.stat(path)
+            except OSError:
+                info = os.lstat(path)
+            isdir = os.path.isdir(path)
+            kind = "Папка" if isdir else (os.path.splitext(name)[1][1:].upper() or "Файл")
+            rows.append((isdir, name, 0 if isdir else info.st_size, info.st_mtime, kind, path))
+        column = {"name": lambda r: r[1].lower(), "size": lambda r: r[2],
+                  "time": lambda r: r[3], "kind": lambda r: r[4]}[order[0]]
+        rows.sort(key=column, reverse=order[1])
+        rows.sort(key=lambda r: not r[0])        # папки всегда сверху
+        table.delete(*table.get_children())
+        for isdir, name, size, mtime, kind, path in rows:
+            table.insert("", "end", iid=path, text=" " + name,
+                         image=folder_icon if isdir else file_icon,
+                         values=("" if isdir else human(size),
+                                 time.strftime("%d.%m.%Y %H:%M", time.localtime(mtime)), kind))
+        table.selection_set([p for p in keep if table.exists(p)])
+        address.set(here[0])
+        root.title(f"Мои файлы - {os.path.basename(here[0]) or '/'}")
+        show_status()
 
-    toolbar(root, [("Вверх", up), ("Открыть", open_item), ("Создать", new),
+    def show_status(*_):
+        chosen = selected()
+        text = f"Объектов: {len(table.get_children())}"
+        if chosen:
+            size = sum(os.path.getsize(p) for p in chosen if os.path.isfile(p))
+            text += f"   Выбрано: {len(chosen)} ({human(size)})"
+        try:
+            text += f"   Свободно: {human(shutil.disk_usage(here[0]).free)}"
+        except OSError:
+            pass
+        status.configure(text=text)
+
+    def open_items(*_):
+        for path in selected()[:5]:
+            if os.path.isdir(path):
+                go(path)
+                return
+            if not os.path.isfile(path) or os.path.getsize(path) > 2_000_000:
+                show_error("Этот файл слишком большой или особый, не открываю.")
+            else:
+                start("notepad", path)
+
+    def remember(move):
+        if selected():
+            with open(CLIPBOARD, "w", encoding="utf-8") as f:
+                json.dump({"move": move, "paths": selected()}, f, ensure_ascii=False)
+
+    def do_paste(*_):
+        try:
+            with open(CLIPBOARD, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            return
+        try:
+            paste(data["paths"], here[0], data["move"])
+            if data["move"]:
+                os.remove(CLIPBOARD)
+        except (OSError, shutil.Error) as error:
+            show_error(error)
+        refresh()
+
+    def delete(*_):
+        chosen = selected()
+        if not chosen or not messagebox.askyesno(
+                "Мои файлы", f"Переместить в корзину: {len(chosen)}?", parent=root):
+            return
+        for path in chosen:
+            try:
+                if protected(path):
+                    raise OSError(f"{path}: это системное, удалить нельзя")
+                to_trash(path)
+            except (OSError, shutil.Error) as error:
+                show_error(error)
+        refresh()
+
+    def create(folder):
+        title = "Новая папка" if folder else "Новый файл"
+        name = ask_name(root, title, "папка" if folder else "новый.txt")
+        if not name or name in (".", ".."):
+            return
+        target = free_name(here[0], name)
+        try:
+            if folder:
+                os.mkdir(target)
+            else:
+                open(target, "x").close()
+        except OSError as error:
+            show_error(error)
+        refresh()
+
+    def rename(*_):
+        chosen = selected()
+        if len(chosen) != 1:
+            return
+        path = chosen[0]
+        name = ask_name(root, "Переименовать", os.path.basename(path))
+        if not name or name in (".", "..", os.path.basename(path)):
+            return
+        target = os.path.join(os.path.dirname(path), name)
+        try:
+            if protected(path):
+                raise OSError("это системное, переименовать нельзя")
+            if os.path.lexists(target):
+                raise OSError("такое имя уже занято")
+            os.rename(path, target)
+        except OSError as error:
+            show_error(error)
+        refresh()
+
+    def properties():
+        path = (selected() or [here[0]])[0]
+        total = 0
+        if os.path.isdir(path):
+            for folder, _, names in os.walk(path):
+                if inside(folder, "/proc") or inside(folder, "/sys"):
+                    continue
+                total += sum(os.path.getsize(os.path.join(folder, n)) for n in names
+                             if os.path.isfile(os.path.join(folder, n)))
+        else:
+            total = os.lstat(path).st_size
+        messagebox.showinfo("Свойства", f"{path}\n\nРазмер: {human(total)}", parent=root)
+
+    # ---- верхняя панель
+    toolbar(root, [("◀", lambda: step(back, ahead)), ("▶", lambda: step(ahead, back)),
+                   ("▲", lambda: go(os.path.dirname(here[0]))), ("Дом", lambda: go(HOME)),
+                   ("Папка+", lambda: create(True)), ("Файл+", lambda: create(False)),
                    ("В корзину", delete), ("Обновить", refresh)])
-    listing.pack(fill="both", expand=True)
-    listing.bind("<Double-Button-1>", open_item)
-    listing.bind("<Delete>", delete)
+    line = tk.Frame(root)
+    line.pack(fill="x", padx=2, pady=2)
+    tk.Label(line, text="Адрес:").pack(side="left")
+    entry = tk.Entry(line, textvariable=address, bd=2, relief="sunken")
+    entry.pack(side="left", fill="x", expand=True, padx=4)
+    entry.bind("<Return>", lambda e: go(address.get()))
+    tk.Label(line, text="Поиск:").pack(side="left")
+    search = tk.Entry(line, textvariable=query, width=14, bd=2, relief="sunken")
+    search.pack(side="left", padx=4)
+    query.trace_add("write", refresh)
+
+    status = tk.Label(root, anchor="w", bd=1, relief="sunken", padx=6)
+    status.pack(side="bottom", fill="x")
+
+    # ---- слева места, справа таблица
+    side = tk.Frame(root, bd=2, relief="sunken", bg=PAPER)
+    side.pack(side="left", fill="y")
+    for label, target in (("Документы", DOCS), ("Домашняя", HOME), ("Носитель", "/media/lichu"),
+                          ("Временное", "/tmp"), ("Вся система", "/")):
+        if os.path.isdir(target):
+            tk.Button(side, text=label, anchor="w", relief="flat", bg=PAPER, width=12,
+                      command=lambda t=target: go(t)).pack(fill="x")
+    tk.Button(side, text="Корзина", anchor="w", relief="flat", bg=PAPER,
+              command=lambda: start("trash")).pack(fill="x")
+    tk.Checkbutton(side, text="Скрытые", variable=hidden, command=refresh, bg=PAPER,
+                   anchor="w").pack(side="bottom", fill="x")
+
+    table = ttk.Treeview(root, columns=("size", "time", "kind"), selectmode="extended")
+    for column, key, title, width in (("#0", "name", "Имя", 250), ("size", "size", "Размер", 80),
+                                      ("time", "time", "Изменён", 146), ("kind", "kind", "Тип", 60)):
+        def sort(k=key):
+            order[:] = [k, order[0] == k and not order[1]]
+            refresh()
+        table.heading(column, text=title, command=sort)
+        table.column(column, width=width, stretch=column == "#0")
+    scroll = tk.Scrollbar(root, command=table.yview)
+    scroll.pack(side="right", fill="y")
+    table.configure(yscrollcommand=scroll.set)
+    table.pack(side="left", fill="both", expand=True)
+
+    menu = tk.Menu(root, tearoff=False, bg=FACE)
+    for label, command in (("Открыть", open_items), ("Копировать", lambda: remember(False)),
+                           ("Вырезать", lambda: remember(True)), ("Вставить", do_paste),
+                           (None, None), ("Переименовать", rename), ("В корзину", delete),
+                           (None, None), ("Новая папка", lambda: create(True)),
+                           ("Новый файл", lambda: create(False)), ("Свойства", properties)):
+        if label:
+            menu.add_command(label=label, command=command)
+        else:
+            menu.add_separator()
+
+    def context(event):
+        row = table.identify_row(event.y)
+        if not row:
+            table.selection_set([])
+        elif row not in selected():
+            table.selection_set(row)
+        menu.tk_popup(event.x_root, event.y_root)
+
+    table.bind("<Button-3>", context)
+    table.bind("<Double-Button-1>", lambda e: table.identify_row(e.y) and open_items())
+    table.bind("<<TreeviewSelect>>", show_status)
+    for keys, action in (("<Return>", open_items), ("<Delete>", delete), ("<F2>", rename),
+                         ("<BackSpace>", lambda e: go(os.path.dirname(here[0]))),
+                         ("<Control-c>", lambda e: remember(False)),
+                         ("<Control-x>", lambda e: remember(True)), ("<Control-v>", do_paste),
+                         ("<Control-a>", lambda e: table.selection_set(table.get_children()))):
+        table.bind(keys, action)
+    root.bind("<F5>", refresh)
     refresh()
+    table.focus_set()
     root.mainloop()
 
 
@@ -406,9 +673,16 @@ def snake():
     root.mainloop()
 
 
+def browser(url=None):
+    sys.path.insert(0, "/usr/share/lichu")
+    sys.dont_write_bytecode = True
+    import browser as svetlyachok           # грузится только когда нужен
+    svetlyachok.run(window, toolbar, url)
+
+
 # ------------------------------------------------------------------ рабочий стол
 ICONS = [("Мои файлы", "files"), ("Корзина", "trash"), ("Блокнот", "notepad"),
-         ("Калькулятор", "calc"), ("Терминал", "term"), ("Читалка", "reader"), ("Змейка", "snake")]
+         ("Браузер", "browser"), ("Калькулятор", "calc"), ("Терминал", "term"), ("Читалка", "reader"), ("Змейка", "snake")]
 
 
 def icon(c, kind, x, y):
@@ -439,6 +713,11 @@ def icon(c, kind, x, y):
         for a in (12, 19, 25):
             for b in (17, 24, 31):
                 box(a, b, a + 4, b + 4, ACCENT)
+    elif kind == "browser":                   # светлячок
+        c.create_oval(x + 4, y + 4, x + 36, y + 36, fill=DARK, outline=INK)
+        c.create_oval(x + 14, y + 17, x + 26, y + 31, fill="#ffd94a", outline="")
+        line(17, 17, 12, 9, fill=FACE)
+        line(23, 17, 28, 9, fill=FACE)
     elif kind == "term":
         box(3, 7, 37, 33, INK)
         line(9, 13, 15, 18, 9, 23, fill=ACCENT)
@@ -479,7 +758,7 @@ def desktop():
 
 
 PROGRAMS = {"desktop": desktop, "notepad": notepad, "calc": calc, "files": files,
-            "trash": trash, "reader": reader, "snake": snake}
+            "trash": trash, "reader": reader, "snake": snake, "browser": browser}
 
 if __name__ == "__main__":
     name = sys.argv[1] if len(sys.argv) > 1 else ""

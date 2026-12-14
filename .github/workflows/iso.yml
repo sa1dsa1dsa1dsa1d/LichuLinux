@@ -5,9 +5,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -qq python3-tk >/dev/null && /usr/bin/python3 test/files.py && /usr/bin/python3 test/browser.py
       - run: docker run --rm -v "$PWD:/src" alpine:3.25 sh /src/build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: lichu-iso
           path: lichu.iso
           if-no-files-found: error
+      - name: Boot test (1 GB)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 p7zip-full >/dev/null
+          sudo chmod 666 /dev/kvm || true
+          sh test/boot.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boot-test
+          path: |
+            out/*.log
+            out/screen.ppm
+          if-no-files-found: ignore
