@@ -1,0 +1,13 @@
+#!/bin/sh
+# Отчёт о загрузке в последовательный порт, для автоматической проверки
+for i in $(seq 1 90); do
+    pgrep -x icewm >/dev/null && pgrep -f 'lichu desktop' >/dev/null && break
+    sleep 1
+done
+sleep 15
+pgrep -x icewm >/dev/null && echo "TEST icewm ok"
+pgrep -f 'lichu desktop' >/dev/null && echo "TEST desktop ok"
+grep -q '^overlay / overlay' /proc/mounts && echo "TEST overlay ok"
+grep -E 'squashfs|^overlay' /proc/mounts
+free -m
+echo "TEST DONE"

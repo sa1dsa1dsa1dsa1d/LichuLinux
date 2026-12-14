@@ -1,0 +1,52 @@
+#!/bin/busybox sh
+# Первая стадия загрузки: найти носитель с Lichu, подключить сжатый образ
+# системы (squashfs) и передать ему управление. Всё изменяемое живёт в памяти.
+/bin/busybox mkdir -p /proc /sys /dev /media /ro /rw /newroot /bin /sbin
+/bin/busybox --install -s
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+
+fail() {
+    echo "Lichu: $1"
+    echo "Открыта аварийная консоль."
+    exec setsid cttyhack sh
+}
+
+load_drivers() {
+    find /sys/devices -name modalias -exec cat {} + 2>/dev/null | sort -u |
+        xargs modprobe -a -b -q 2>/dev/null
+}
+
+for m in loop squashfs overlay isofs vfat nls_cp437 nls_utf8 sd_mod sr_mod usb-storage uas; do
+    modprobe -q $m
+done
+
+# диски и флешки появляются не мгновенно, поэтому пробуем несколько раз
+found=
+for try in $(seq 1 60); do
+    load_drivers
+    for dev in /sys/class/block/*; do
+        name=${dev##*/}
+        case $name in loop*|ram*) continue ;; esac
+        mount -o ro /dev/$name /media 2>/dev/null || continue
+        if [ -f /media/lichu/system.squashfs ]; then found=$name; break; fi
+        umount /media
+    done
+    [ -n "$found" ] && break
+    sleep 0.5
+done
+[ -n "$found" ] || fail "не найден носитель с системой"
+
+mount -t squashfs -o ro,loop /media/lichu/system.squashfs /ro || fail "не читается образ системы"
+mount -t tmpfs -o size=60% tmpfs /rw
+mkdir /rw/upper /rw/work
+mount -t overlay -o lowerdir=/ro,upperdir=/rw/upper,workdir=/rw/work overlay /newroot ||
+    fail "не подключается overlay"
+
+mkdir -p /newroot/media/lichu /newroot/dev
+mount -o move /media /newroot/media/lichu
+mount -o move /dev /newroot/dev
+umount /proc /sys
+exec switch_root /newroot /sbin/init
