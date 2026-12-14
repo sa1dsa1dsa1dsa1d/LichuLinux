@@ -1,10 +1,11 @@
 # Проверка файловых операций без окна: python3 test/files.py
-import importlib.machinery, importlib.util, os, tempfile
+import importlib.machinery, importlib.util, os, sys, tempfile
 
 home = tempfile.mkdtemp()
 os.environ["HOME"] = home
 loader = importlib.machinery.SourceFileLoader("lichu", "files/usr/local/bin/lichu")
 m = importlib.util.module_from_spec(importlib.util.spec_from_loader("lichu", loader))
+sys.dont_write_bytecode = True
 loader.exec_module(m)
 
 
