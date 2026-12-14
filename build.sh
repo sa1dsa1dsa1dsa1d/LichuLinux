@@ -46,6 +46,8 @@ rm $ROOT/tmp/lichu-init
 # сама система: сжатый образ, который читается с диска по мере надобности
 mksquashfs $ROOT $ISO/lichu/system.squashfs -comp zstd -noappend -no-progress
 ls -l $ISO/boot $ISO/lichu
+echo "SIZE modules_mib=$(du -sm $ROOT/lib/modules/ | cut -f1) total_mib=$(du -sm $ROOT | cut -f1)"
+du -am $ROOT/usr/lib $ROOT/usr/share | sort -rn | head -25 | sed 's/^/BIG /'
 cat > $ISO/boot/grub/grub.cfg <<'CFG'
 set timeout=2
 menuentry "Lichu Linux" {

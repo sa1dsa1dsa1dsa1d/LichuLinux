@@ -10,4 +10,7 @@ pgrep -f 'lichu desktop' >/dev/null && echo "TEST desktop ok"
 grep -q '^overlay / overlay' /proc/mounts && echo "TEST overlay ok"
 grep -E 'squashfs|^overlay' /proc/mounts
 free -m
+echo "STAT uptime_s=$(cut -d' ' -f1 /proc/uptime) processes=$(ls -d /proc/[0-9]* | wc -l) modules=$(wc -l < /proc/modules)"
+echo "STAT system_mib=$(df -m /media/lichu | awk 'END{print $3}')"
+ps -o rss,comm | sort -rn | head -8
 echo "TEST DONE"
