@@ -31,7 +31,7 @@ say 01-desktop
 say 02-start-menu
 show 03-files lichu files
 show 04-browser lichu browser http://localhost:8000/
-show 05-terminal xterm -e sh -c 'neofetch; free -m; sleep 60'
+show 05-terminal xterm -e sh -c 'neofetch; sleep 60'
 show 06-notepad lichu notepad /root/Документы/дела.txt
 show 07-calculator lichu calc
 show 08-reader lichu reader
