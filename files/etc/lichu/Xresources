@@ -3,6 +3,6 @@ XTerm*faceSize: 11
 XTerm*background: #1b1512
 XTerm*foreground: #f6ead7
 XTerm*cursorColor: #f08a2c
-XTerm*geometry: 80x24
+XTerm*geometry: 90x28
 XTerm*locale: true
 XTerm*utf8: 1
