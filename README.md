@@ -35,6 +35,10 @@
 <td width="50%" align="center"><img src="docs/screenshots/09-snake.png" alt="Змейка"><br>Змейка</td>
 <td width="50%" align="center"><img src="docs/screenshots/10-trash.png" alt="Корзина"><br>Корзина</td>
 </tr>
+<tr>
+<td width="50%" align="center"><img src="docs/screenshots/00-login.png" alt="Вход"><br>Экран входа</td>
+<td width="50%" align="center"><img src="docs/screenshots/11-lock.png" alt="Блокировка"><br>Блокировка пин-кодом</td>
+</tr>
 </table>
 
 ## Сравнение: IceWM и своя оболочка
@@ -92,7 +96,6 @@
 ### 1.0
 
 - [ ] Установка на диск
-- [ ] Обычный пользователь вместо root
 
 ## Ветки
 
@@ -121,7 +124,7 @@ qemu-system-x86_64 -m 2G -cdrom lichu.iso
 
 ## Ограничения
 
-- Сеанс работает под root
+- Рабочий стол работает под обычным пользователем `lichu`, права администратора через `doas` (`sudo` — то же самое). Пароль по умолчанию `lichu`, поменяйте командой `passwd`
 - Файлы пропадают после выключения
 - Носитель с системой нельзя вынимать во время работы
 - Нет Wi-Fi, звука и Bluetooth

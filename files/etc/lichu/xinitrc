@@ -2,5 +2,7 @@
 export LANG=C.UTF-8
 setxkbmap -layout us,ru -option grp:alt_shift_toggle
 xrdb -nocpp -merge /etc/lichu/Xresources
-lichu init
-exec lichu-shell
+# экран входа; проверка загрузки (lichu.test) его пропускает
+grep -q lichu.test /proc/cmdline || lichu login
+# рабочий стол живёт под обычным пользователем, а не под root
+exec su lichu -s /bin/sh -c 'export HOME=/home/lichu USER=lichu LOGNAME=lichu; cd; lichu init; exec lichu-shell'

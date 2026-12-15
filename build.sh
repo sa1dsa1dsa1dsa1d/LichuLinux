@@ -15,7 +15,7 @@ apk add --root $ROOT --initdb --no-cache --repositories-file /etc/apk/repositori
     alpine-baselayout alpine-keys alpine-release apk-tools busybox busybox-binsh musl-utils \
     linux-lts mkinitfs linux-firmware-none linux-firmware-amdgpu eudev bash \
     xorg-server xinit xrdb setxkbmap libx11 libxft xf86-input-libinput \
-    xterm font-misc-misc font-dejavu python3 python3-tkinter ca-certificates-bundle
+    xterm font-misc-misc font-dejavu python3 python3-tkinter ca-certificates-bundle doas
 
 # из прошивок AMD оставляем только Stoney Ridge (ноутбуки HP 15-rb0xx),
 # чтобы образ не разрастался; для другой видеокарты AMD уберите эту строку
@@ -34,6 +34,13 @@ cp /tmp/lichu-shell $ROOT/usr/local/bin/lichu-shell
 cp /tmp/repos $ROOT/etc/apk/repositories
 wget -O $ROOT/usr/share/lichu/neofetch \
     https://raw.githubusercontent.com/dylanaraps/neofetch/7.1.0/neofetch
+# обычный пользователь lichu (пароль lichu: нужен для doas и входа на tty2); root заперт
+chroot $ROOT adduser -D -h /home/lichu -s /bin/sh lichu
+for g in wheel video audio input; do chroot $ROOT addgroup lichu $g 2>/dev/null || true; done
+echo 'lichu:lichu' | chroot $ROOT chpasswd
+chroot $ROOT passwd -l root || true
+chmod 4755 $ROOT/usr/bin/doas
+chmod 440 $ROOT/etc/doas.conf $ROOT/etc/doas.d/lichu.conf
 chmod +x $ROOT/etc/lichu/shots $ROOT/etc/lichu/selftest $ROOT/etc/lichu/rc $ROOT/etc/lichu/down $ROOT/etc/lichu/session \
     $ROOT/etc/lichu/xinitrc $ROOT/usr/local/bin/* $ROOT/usr/share/lichu/neofetch
 

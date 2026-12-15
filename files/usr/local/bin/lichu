@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Рабочий стол и базовые программы Lichu Linux.  lichu <программа> [файл]"""
 import ast
+import hashlib
 import json
 import operator
 import os
@@ -691,12 +692,195 @@ def init():
                     "и после выключения не сохраняются.\n")
 
 
+# ------------------------------------------------------------------ вход и блокировка
+# Вход работает до запуска рабочего стола (от root), блокировка - внутри сеанса
+# (от пользователя), поэтому файл с пин-кодом лежит по твёрдому адресу.
+USER, USER_HOME = "lichu", "/home/lichu"
+PIN_FILE = os.path.join(USER_HOME, ".config", "lichu", "pin")
+DAYS = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"]
+MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа",
+          "сентября", "октября", "ноября", "декабря"]
+
+
+def pin_digest(pin, salt):
+    return hashlib.sha256((salt + pin).encode()).hexdigest()
+
+
+def pin_load():
+    """(соль, хеш) или None, если пин-код не задан."""
+    try:
+        with open(PIN_FILE, encoding="utf-8") as f:
+            salt, digest = f.read().split()
+        return salt, digest
+    except (OSError, ValueError):
+        return None
+
+
+def pin_save(pin):
+    os.makedirs(os.path.dirname(PIN_FILE), exist_ok=True)
+    salt = os.urandom(8).hex()
+    with open(PIN_FILE, "w", encoding="utf-8") as f:
+        f.write(f"{salt} {pin_digest(pin, salt)}\n")
+    os.chmod(PIN_FILE, 0o600)
+    if os.geteuid() == 0:
+        try:
+            shutil.chown(PIN_FILE, USER, USER)
+        except (LookupError, OSError):
+            pass
+
+
+def pin_check(pin):
+    saved = pin_load()
+    return saved is None or pin_digest(pin, saved[0]) == saved[1]
+
+
+def power(what):
+    subprocess.Popen([what] if os.geteuid() == 0 else ["doas", what])
+
+
+def lock(mode="lock"):
+    """Экран входа (mode=login) и блокировки (mode=lock): пин-код или одна кнопка."""
+    root = tk.Tk(className="lichu-lock")
+    root.overrideredirect(True)
+    w, h = root.winfo_screenwidth(), root.winfo_screenheight()
+    root.geometry(f"{w}x{h}+0+0")
+    canvas = tk.Canvas(root, width=w, height=h, bd=0, highlightthickness=0, bg=PAPER)
+    canvas.pack()
+    for y in range(0, h, 4):                         # закат: от тёмного к тёплому
+        k = (y / h) ** 2
+        colour = "#%02x%02x%02x" % (int(21 + 90 * k), int(16 + 40 * k), int(13 + 6 * k))
+        canvas.create_rectangle(0, y, w, y + 4, fill=colour, width=0)
+    clock = canvas.create_text(w // 2, h // 5, text="", fill=INK, font=("DejaVu Sans", 60, "bold"))
+    date = canvas.create_text(w // 2, h // 5 + 62, text="", fill="#c9b8a6", font=("DejaVu Sans", 14))
+    cy = h // 2 - 20                                   # значок пользователя: личи
+    canvas.create_oval(w // 2 - 38, cy - 34, w // 2 + 38, cy + 42, fill="#b8321f", outline="")
+    canvas.create_polygon(w // 2 - 2, cy - 36, w // 2 + 14, cy - 50, w // 2 + 12, cy - 30,
+                          fill="#2f6b2a", outline="")
+    canvas.create_text(w // 2, cy + 72, text=USER, fill=INK, font=("DejaVu Sans", 16, "bold"))
+    note = canvas.create_text(w // 2, cy + 98, text="", fill="#e0b13a", font=("DejaVu Sans", 11))
+
+    typed, blocked, fails = [], [False], [0]
+
+    def tick():
+        now = time.localtime()
+        canvas.itemconfigure(clock, text=time.strftime("%H:%M", now))
+        canvas.itemconfigure(date, text=f"{DAYS[now.tm_wday]}, {now.tm_mday} {MONTHS[now.tm_mon - 1]}")
+        root.after(1000, tick)
+
+    def done():
+        try:
+            root.grab_release()
+        except tk.TclError:
+            pass
+        root.destroy()
+
+    def look():
+        canvas.itemconfigure(dots, text="●" * len(typed) + "○" * max(0, 4 - len(typed)))
+
+    def enter(event=None):
+        if blocked[0]:
+            return
+        if pin_check("".join(typed)):
+            return done()
+        fails[0] += 1
+        typed.clear(); look()
+        wait = min(30, 2 * fails[0])
+        blocked[0] = True
+        canvas.itemconfigure(note, text=f"Неверный пин-код. Подождите {wait} с")
+        root.after(wait * 1000, unblock)
+
+    def unblock():
+        blocked[0] = False
+        canvas.itemconfigure(note, text="")
+
+    def key(digit):
+        if not blocked[0] and len(typed) < 8:
+            typed.append(digit); look()
+
+    def back(event=None):
+        if typed:
+            typed.pop(); look()
+
+    def button(text, command, width=6, bg=FACE):
+        return tk.Button(root, text=text, command=command, width=width, bd=2, bg=bg,
+                         fg=INK, activebackground=ACCENT, activeforeground=DARK,
+                         font=("DejaVu Sans", 14, "bold"))
+
+    if pin_load() is None:
+        dots = canvas.create_text(0, 0, text="")
+        canvas.itemconfigure(note, text="Пин-код не задан")
+        canvas.create_window(w // 2, cy + 150, window=button("Войти", enter, 14, ACCENT))
+        root.bind("<Return>", enter)
+    else:
+        dots = canvas.create_text(w // 2, cy + 120, text="", fill=INK, font=("DejaVu Sans", 20))
+        look()
+        for i, digit in enumerate("123456789"):
+            canvas.create_window(w // 2 - 70 + i % 3 * 70, cy + 170 + i // 3 * 52,
+                                 window=button(digit, lambda d=digit: key(d), 3))
+        canvas.create_window(w // 2 - 70, cy + 326, window=button("⌫", back, 3))
+        canvas.create_window(w // 2, cy + 326, window=button("0", lambda: key("0"), 3))
+        canvas.create_window(w // 2 + 70, cy + 326, window=button("OK", enter, 3, ACCENT))
+        for digit in "0123456789":
+            root.bind(digit, lambda e, d=digit: key(d))
+        root.bind("<BackSpace>", back)
+        root.bind("<Return>", enter)
+    canvas.create_window(w - 24, h - 24, anchor="se", window=button("Выключить", lambda: power("poweroff"), 10))
+    canvas.create_window(w - 200, h - 24, anchor="se", window=button("Перезагрузка", lambda: power("reboot"), 12))
+    tick()
+    root.update()
+    root.focus_force()
+    try:
+        root.grab_set_global()                         # пока заблокировано, клавиши и мышь только здесь
+    except tk.TclError:
+        pass
+    root.mainloop()
+
+
+def pin():
+    """Окно, где пин-код задаётся, меняется и снимается."""
+    root = window("Пин-код", "340x260+500+200")
+    state = tk.StringVar()
+    first, again = tk.StringVar(), tk.StringVar()
+
+    def refresh():
+        state.set("Пин-код задан" if pin_load() else "Пин-код не задан: вход одной кнопкой")
+
+    def save():
+        value = first.get()
+        if not (value.isdigit() and 4 <= len(value) <= 8):
+            return messagebox.showwarning("Пин-код", "Нужно от 4 до 8 цифр.", parent=root)
+        if value != again.get():
+            return messagebox.showwarning("Пин-код", "Введённые значения не совпадают.", parent=root)
+        pin_save(value)
+        first.set(""); again.set(""); refresh()
+
+    def remove():
+        try:
+            os.remove(PIN_FILE)
+        except OSError:
+            pass
+        refresh()
+
+    tk.Label(root, textvariable=state, font=BOLD).pack(pady=(14, 8))
+    for text, var in (("Новый пин-код (4-8 цифр)", first), ("Ещё раз", again)):
+        tk.Label(root, text=text).pack()
+        tk.Entry(root, textvariable=var, show="●", justify="center", width=16).pack(pady=(0, 8))
+    row = tk.Frame(root)
+    row.pack(pady=6)
+    tk.Button(row, text="Сохранить", bd=3, bg=ACCENT, fg=DARK, command=save).pack(side="left", padx=4)
+    tk.Button(row, text="Убрать", bd=3, command=remove).pack(side="left", padx=4)
+    refresh()
+    root.mainloop()
+
+
 PROGRAMS = {"init": init, "notepad": notepad, "calc": calc, "files": files,
-            "trash": trash, "reader": reader, "snake": snake, "browser": browser}
+            "trash": trash, "reader": reader, "snake": snake, "browser": browser,
+            "login": lambda: lock("login"), "lock": lock, "pin": pin}
 
 if __name__ == "__main__":
     name = sys.argv[1] if len(sys.argv) > 1 else ""
     if name not in PROGRAMS:
         sys.exit("lichu: " + " | ".join(PROGRAMS))
-    os.makedirs(DOCS, exist_ok=True)
+    if name != "login":                 # вход работает ещё от root, домашняя папка не его
+        os.makedirs(DOCS, exist_ok=True)
     PROGRAMS[name](*sys.argv[2:3])

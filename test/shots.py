@@ -45,11 +45,15 @@ while time.time() < deadline and "end" not in done:
             break
         if name == "02-start-menu":
             command("sendkey meta_l", 2)
+        if name == "11-lock":
+            command("sendkey 1")
         if name == "09-snake":
             command("sendkey right", 0.8)
         command(f"screendump out/{name}.ppm", 1.5)
         if name == "02-start-menu":
             command("sendkey esc")
+        if name == "00-login":
+            command("sendkey ret", 2)
         Image.open(f"out/{name}.ppm").save(f"docs/screenshots/{name}.png", optimize=True)
         print("кадр", name)
 qemu.kill()

@@ -1,0 +1,4 @@
+#!/bin/sh
+# sudo для привычки: внутри обычный doas
+case "$1" in -i|-s) shift; exec doas -s "$@" ;; esac
+exec doas "$@"

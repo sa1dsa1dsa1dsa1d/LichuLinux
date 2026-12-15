@@ -1,5 +1,5 @@
 ::sysinit:/etc/lichu/rc
 tty1::respawn:/etc/lichu/session
-tty2::askfirst:-/bin/sh
+tty2::respawn:/sbin/getty 38400 tty2
 ::ctrlaltdel:/sbin/reboot
 ::shutdown:/etc/lichu/down

@@ -1,8 +1,12 @@
 #!/bin/sh
 # Только для снимков экрана: по очереди открывает программы и сообщает
 # в последовательный порт, когда снимать. В основную ветку не входит.
-export HOME=/root DISPLAY=:0 LANG=C.UTF-8 PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-cd /root
+export HOME=/home/lichu DISPLAY=:0 LANG=C.UTF-8 PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+cd /home/lichu
+# сначала экран входа: снимок, затем тест нажмёт Enter
+for i in $(seq 1 90); do pgrep -f 'lichu login' >/dev/null && break; sleep 1; done
+sleep 4
+echo "SHOT 00-login" >/dev/ttyS0
 for i in $(seq 1 90); do pgrep -x lichu-shell >/dev/null && break; sleep 1; done
 sleep 12
 mkdir -p Документы/Учёба Документы/Фото
@@ -32,11 +36,14 @@ say 02-start-menu
 show 03-files lichu files
 show 04-browser lichu browser http://localhost:8000/
 show 05-terminal xterm -e sh -c 'neofetch; sleep 60'
-show 06-notepad lichu notepad /root/Документы/дела.txt
+show 06-notepad lichu notepad /home/lichu/Документы/дела.txt
 show 07-calculator lichu calc
 show 08-reader lichu reader
 show 09-snake lichu snake
-echo старое >/root/черновик.txt
-python3 -B -c 'import importlib.machinery as m; l=m.SourceFileLoader("l","/usr/local/bin/lichu").load_module(); l.to_trash("/root/черновик.txt")' 2>/dev/null
+echo старое >/home/lichu/черновик.txt
+python3 -B -c 'import importlib.machinery as m; l=m.SourceFileLoader("l","/usr/local/bin/lichu").load_module(); l.to_trash("/home/lichu/черновик.txt")' 2>/dev/null
 show 10-trash lichu trash
+python3 -B -c 'import importlib.machinery as m; l=m.SourceFileLoader("l","/usr/local/bin/lichu").load_module(); l.pin_save("2468")' 2>/dev/null
+show 11-lock lichu lock
+rm -f /home/lichu/.config/lichu/pin
 echo "SHOT end" >/dev/ttyS0
