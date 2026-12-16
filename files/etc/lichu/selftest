@@ -9,8 +9,9 @@ pgrep -x lichu-shell >/dev/null && echo "TEST shell ok"
 # рабочий стол принадлежит обычному пользователю, а не root
 [ "$(stat -c %U /proc/$(pidof lichu-shell))" = lichu ] && echo "TEST user ok"
 # у пользователя есть права администратора через doas; root заперт
-su lichu -s /bin/sh -c 'doas -C /etc/doas.conf /sbin/reboot' 2>&1 | grep -q 'permit nopass' && \
-    grep -q '^root:[!*]' /etc/shadow && echo "TEST doas ok"
+out=$(su lichu -s /bin/sh -c 'doas -C /etc/doas.conf /sbin/reboot' 2>&1)
+echo "DOAS [$out] $(ls -l /usr/bin/doas 2>&1) $(grep '^root:' /etc/shadow | cut -c1-12)"
+case "$out" in *"permit nopass"*) grep -q '^root:[!*]' /etc/shadow && echo "TEST doas ok" ;; esac
 # окно программы должно открываться и не ронять оболочку
 DISPLAY=:0 LANG=C.UTF-8 /usr/local/bin/lichu calc >/dev/null 2>&1 &
 app=$!
