@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/select.h>
 #include <time.h>
 #include <unistd.h>
@@ -22,6 +23,8 @@
 #define MAX_CLIENTS 64
 #define ITEM_H 26
 #define MENU_W 210
+#define POP_W 200
+#define NWALLS 3
 
 enum { C_BAR, C_WIN, C_EDGE, C_EDGE_OFF, C_ORANGE, C_CREAM, C_DIM, C_LINE, C_RED, C_YELLOW,
        C_GREEN, C_HOVER, NCOLORS };
@@ -46,7 +49,7 @@ static const struct app { const char *label, *menu, *cmd; } apps[] = {
 #define NAPPS ((int)(sizeof apps / sizeof apps[0]))
 
 static Display *dpy;
-static Window root, panel, menu, clockwin;
+static Window root, panel, menu, clockwin, popup;
 static int screen, sw, sh;
 static unsigned long px[NCOLORS];
 static XftColor xc[NCOLORS];
@@ -56,6 +59,7 @@ static struct client clients[MAX_CLIENTS];
 static int nclients;
 static struct client *focused;
 static int menu_open, menu_hover = -1;
+static int popup_open, popup_hover = -1, wall_index;
 static Atom wm_protocols, wm_delete, wm_take_focus, net_name, utf8, wm_state, net_active;
 static Cursor arrow, move_cursor, size_cursor;
 
@@ -101,25 +105,48 @@ static void fill(Drawable d, unsigned long pixel, int x, int y, int w, int h) {
     XFillRectangle(dpy, d, gc, x, y, w, h);
 }
 
-/* закатный город: небо, солнце и три ряда домов */
-static void wallpaper(void) {
-    Pixmap p = XCreatePixmap(dpy, root, sw, sh, DefaultDepth(dpy, screen));
-    static const struct { int at, r, g, b; } sky[] = {
-        {0, 38, 18, 20}, {45, 122, 45, 28}, {75, 224, 123, 37}, {100, 255, 190, 100}};
-    for (int y = 0; y < sh; y += 3) {
-        int t = y * 100 / sh, i = 0;
-        while (t > sky[i + 1].at) i++;
-        int num = t - sky[i].at, den = sky[i + 1].at - sky[i].at;
-        fill(p, rgb(sky[i].r + (sky[i + 1].r - sky[i].r) * num / den,
-                    sky[i].g + (sky[i + 1].g - sky[i].g) * num / den,
-                    sky[i].b + (sky[i + 1].b - sky[i].b) * num / den), 0, y, sw, 3);
-    }
-    XSetForeground(dpy, gc, rgb(255, 208, 138));
-    XFillArc(dpy, p, gc, sw * 68 / 100, sh * 55 / 100, 180, 180, 0, 360 * 64);
+/* три обоев: город на закате, ночью и на рассвете */
+static const char *wall_names[NWALLS] = {"Закат", "Ночь", "Рассвет"};
+static const struct theme {
+    int sky[4][4];                 /* где (в %), красный, зелёный, синий */
+    int sun[3], sun_x, sun_y, sun_d;
+    int walls[3][3], lights[3][3], lit[3];
+} themes[NWALLS] = {
+    {{{0, 38, 18, 20}, {45, 122, 45, 28}, {75, 224, 123, 37}, {100, 255, 190, 100}},
+     {255, 208, 138}, 68, 55, 180,
+     {{90, 36, 28}, {46, 21, 18}, {20, 11, 10}},
+     {{255, 179, 71}, {255, 210, 122}, {224, 123, 37}}, {5, 9, 12}},
+    {{{0, 8, 8, 26}, {45, 32, 20, 62}, {75, 92, 40, 88}, {100, 196, 96, 104}},
+     {236, 232, 214}, 74, 14, 90,
+     {{46, 28, 62}, {28, 18, 44}, {14, 10, 26}},
+     {{255, 214, 120}, {255, 236, 170}, {150, 200, 255}}, {9, 15, 20}},
+    {{{0, 70, 86, 140}, {45, 176, 130, 150}, {75, 244, 170, 120}, {100, 255, 222, 150}},
+     {255, 240, 200}, 28, 58, 150,
+     {{96, 70, 86}, {64, 48, 70}, {34, 28, 48}},
+     {{255, 230, 170}, {255, 244, 200}, {255, 200, 130}}, {3, 5, 8}},
+};
 
-    unsigned long walls[3] = {rgb(90, 36, 28), rgb(46, 21, 18), rgb(20, 11, 10)};
-    unsigned long lights[3] = {rgb(255, 179, 71), rgb(255, 210, 122), rgb(224, 123, 37)};
-    static const int low[3] = {160, 100, 50}, high[3] = {330, 260, 180}, lit[3] = {5, 9, 12};
+static void wallpaper(void) {
+    const struct theme *t = &themes[wall_index];
+    Pixmap p = XCreatePixmap(dpy, root, sw, sh, DefaultDepth(dpy, screen));
+    for (int y = 0; y < sh; y += 3) {
+        int at = y * 100 / sh, i = 0;
+        while (at > t->sky[i + 1][0]) i++;
+        int num = at - t->sky[i][0], den = t->sky[i + 1][0] - t->sky[i][0];
+        int c[3];
+        for (int k = 0; k < 3; k++)
+            c[k] = t->sky[i][k + 1] + (t->sky[i + 1][k + 1] - t->sky[i][k + 1]) * num / den;
+        fill(p, rgb(c[0], c[1], c[2]), 0, y, sw, 3);
+    }
+    XSetForeground(dpy, gc, rgb(t->sun[0], t->sun[1], t->sun[2]));
+    XFillArc(dpy, p, gc, sw * t->sun_x / 100, sh * t->sun_y / 100, t->sun_d, t->sun_d, 0, 360 * 64);
+
+    unsigned long walls[3], lights[3];
+    for (int i = 0; i < 3; i++) {
+        walls[i] = rgb(t->walls[i][0], t->walls[i][1], t->walls[i][2]);
+        lights[i] = rgb(t->lights[i][0], t->lights[i][1], t->lights[i][2]);
+    }
+    static const int low[3] = {160, 100, 50}, high[3] = {330, 260, 180};
     srand(7);                      /* один и тот же город при каждом запуске */
     for (int layer = 0; layer < 3; layer++)
         for (int x = -10; x < sw;) {
@@ -129,12 +156,43 @@ static void wallpaper(void) {
             if (rand() % 10 < 3) fill(p, walls[layer], x + w / 2 - 1, sh - h - 24, 3, 24);
             for (int wx = x + 7; wx < x + w - 6; wx += 11)
                 for (int wy = sh - h + 9; wy < sh - 8; wy += 15)
-                    if (rand() % 100 < lit[layer]) fill(p, lights[rand() % 3], wx, wy, 4, 6);
+                    if (rand() % 100 < t->lit[layer]) fill(p, lights[rand() % 3], wx, wy, 4, 6);
             x += w + 2 + rand() % 13;
         }
     XSetWindowBackgroundPixmap(dpy, root, p);
     XClearWindow(dpy, root);
     XFreePixmap(dpy, p);
+}
+
+/* выбранные обои запоминаются в ~/.config/lichu/wallpaper */
+static int wall_path(char *buf, size_t n) {
+    const char *home = getenv("HOME");
+    return home && snprintf(buf, n, "%s/.config/lichu/wallpaper", home) < (int)n;
+}
+
+static void wall_load(void) {
+    char path[300];
+    FILE *f = wall_path(path, sizeof path) ? fopen(path, "r") : NULL;
+    int v = 0;
+    if (f) {
+        if (fscanf(f, "%d", &v) != 1 || v < 0 || v >= NWALLS) v = 0;
+        fclose(f);
+    }
+    wall_index = v;
+}
+
+static void wall_save(void) {
+    char path[300], dir[300];
+    if (!wall_path(path, sizeof path)) return;
+    snprintf(dir, sizeof dir, "%s", path);
+    for (char *slash = strchr(dir + 1, '/'); slash; slash = strchr(slash + 1, '/')) {
+        *slash = 0;
+        mkdir(dir, 0755);
+        *slash = '/';
+        if (!strcmp(slash, "/wallpaper")) break;
+    }
+    FILE *f = fopen(path, "w");
+    if (f) fprintf(f, "%d\n", wall_index), fclose(f);
 }
 
 /* ------------------------------------------------------------ часы на столе */
@@ -517,6 +575,52 @@ static void show_menu(int open) {
     draw_panel();
 }
 
+/* ------------------------------------------------------------ меню по правому щелчку */
+#define POP_H ((NWALLS + 1) * ITEM_H + 8)
+
+static void draw_popup(void) {
+    box(popup, 0, 0, POP_W, POP_H, C_EDGE);
+    box(popup, BORDER, BORDER, POP_W - 2 * BORDER, POP_H - 2 * BORDER, C_BAR);
+    text(popup, font, C_DIM, 16, 4 + 18, "Обои рабочего стола", POP_W - 24);
+    box(popup, 10, 4 + ITEM_H - 1, POP_W - 20, 1, C_LINE);
+    for (int i = 0; i < NWALLS; i++) {
+        int y = 4 + (i + 1) * ITEM_H;
+        char line[64];
+        snprintf(line, sizeof line, "%s %s", i == wall_index ? "\xe2\x97\x8f" : " ", wall_names[i]);
+        if (i == popup_hover) box(popup, 4, y, POP_W - 8, ITEM_H, C_ORANGE);
+        text(popup, font, i == popup_hover ? C_BAR : C_CREAM, 16, y + 18, line, POP_W - 24);
+    }
+}
+
+static void show_popup(int open, int x, int y) {
+    popup_open = open;
+    popup_hover = -1;
+    if (open) {
+        if (x + POP_W > sw) x = sw - POP_W;
+        if (y + POP_H > sh) y = sh - POP_H;
+        if (y < BAR_H) y = BAR_H;
+        XMoveWindow(dpy, popup, x, y);
+        XMapRaised(dpy, popup);
+        XGrabKeyboard(dpy, popup, False, GrabModeAsync, GrabModeAsync, CurrentTime);
+        XGrabPointer(dpy, popup, True, ButtonPressMask | PointerMotionMask, GrabModeAsync,
+                     GrabModeAsync, None, arrow, CurrentTime);
+        draw_popup();
+    } else {
+        XUngrabKeyboard(dpy, CurrentTime);
+        XUngrabPointer(dpy, CurrentTime);
+        XUnmapWindow(dpy, popup);
+    }
+}
+
+static int popup_item(int x_root, int y_root) {
+    XWindowAttributes a;
+    XGetWindowAttributes(dpy, popup, &a);
+    int i = (y_root - a.y - 4) / ITEM_H - 1;
+    if (x_root < a.x || x_root >= a.x + POP_W || y_root < a.y + 4 + ITEM_H || i < 0 || i >= NWALLS)
+        return -1;
+    return i;
+}
+
 static void spawn(const char *cmd) {
     if (fork() == 0) {
         close(ConnectionNumber(dpy));
@@ -529,6 +633,21 @@ static void spawn(const char *cmd) {
 
 /* ------------------------------------------------------------ события */
 static void button(XButtonEvent *e) {
+    if (popup_open) {
+        int i = popup_item(e->x_root, e->y_root);
+        show_popup(0, 0, 0);
+        if (i >= 0 && i != wall_index) {
+            wall_index = i;
+            wallpaper();
+            wall_save();
+        }
+        return;
+    }
+    if (e->button == Button3 && (e->window == root || e->window == clockwin)) {
+        if (menu_open) show_menu(0);
+        show_popup(1, e->x_root, e->y_root);
+        return;
+    }
     if (menu_open) {
         int i = (e->y_root - BAR_H - 4) / ITEM_H;
         int inside = e->x_root < MENU_W && e->y_root >= BAR_H + 4 && i < NAPPS;
@@ -582,6 +701,10 @@ static void button(XButtonEvent *e) {
 
 static void key(XKeyEvent *e) {
     KeySym sym = XkbKeycodeToKeysym(dpy, e->keycode, 0, 0);
+    if (popup_open) {
+        if (sym == XK_Escape) show_popup(0, 0, 0);
+        return;
+    }
     if (sym == XK_Super_L || (menu_open && sym == XK_Escape)) show_menu(!menu_open);
     else if (menu_open) return;
     else if (sym == XK_F4 && focused) close_client(focused);
@@ -637,11 +760,15 @@ static void handle(XEvent *e) {
         if (e->xexpose.count) break;
         if (e->xexpose.window == panel) draw_panel();
         else if (e->xexpose.window == menu) draw_menu();
+        else if (e->xexpose.window == popup) draw_popup();
         else if (e->xexpose.window == clockwin) draw_clock();
         else if ((c = find(e->xexpose.window))) draw_frame(c);
         break;
     case MotionNotify:
-        if (menu_open) {
+        if (popup_open) {
+            int i = popup_item(e->xmotion.x_root, e->xmotion.y_root);
+            if (i != popup_hover) popup_hover = i, draw_popup();
+        } else if (menu_open) {
             int i = (e->xmotion.y_root - BAR_H - 4) / ITEM_H;
             if (e->xmotion.x_root >= MENU_W || e->xmotion.y_root < BAR_H + 4 || i >= NAPPS) i = -1;
             if (i != menu_hover) menu_hover = i, draw_menu();
@@ -688,7 +815,7 @@ int main(void) {
     signal(SIGCHLD, SIG_IGN);
 
     XSetErrorHandler(detect_wm);
-    XSelectInput(dpy, root, SubstructureRedirectMask | SubstructureNotifyMask);
+    XSelectInput(dpy, root, SubstructureRedirectMask | SubstructureNotifyMask | ButtonPressMask);
     XSync(dpy, False);
     if (another_wm) return fprintf(stderr, "lichu-shell: уже есть другой оконный менеджер\n"), 1;
     XSetErrorHandler(ignore_errors);
@@ -713,6 +840,7 @@ int main(void) {
     size_cursor = XCreateFontCursor(dpy, XC_bottom_right_corner);
     XDefineCursor(dpy, root, arrow);
 
+    wall_load();
     wallpaper();
     clockwin = bar_window(sw / 15, BAR_H + 40, 330, 170);
     XSetWindowBorderWidth(dpy, clockwin, 2);
@@ -721,6 +849,7 @@ int main(void) {
     panel = bar_window(0, 0, sw, BAR_H);
     XMapRaised(dpy, panel);
     menu = bar_window(0, BAR_H, MENU_W, NAPPS * ITEM_H + 8);
+    popup = bar_window(0, BAR_H, POP_W, POP_H);
 
     static const KeySym keys[][2] = {{XK_Super_L, AnyModifier}, {XK_F4, Mod1Mask},
                                      {XK_Tab, Mod1Mask}};
