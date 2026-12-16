@@ -40,7 +40,7 @@ for g in wheel video audio input; do chroot $ROOT addgroup lichu $g 2>/dev/null 
 echo 'lichu:lichu' | chroot $ROOT chpasswd
 chroot $ROOT passwd -l root || true
 chmod 4755 $ROOT/usr/bin/doas
-chmod 440 $ROOT/etc/doas.conf $ROOT/etc/doas.d/lichu.conf
+chmod 644 $ROOT/etc/doas.conf $ROOT/etc/doas.d/lichu.conf
 chmod +x $ROOT/etc/lichu/shots $ROOT/etc/lichu/selftest $ROOT/etc/lichu/rc $ROOT/etc/lichu/down $ROOT/etc/lichu/session \
     $ROOT/etc/lichu/xinitrc $ROOT/usr/local/bin/* $ROOT/usr/share/lichu/neofetch
 
