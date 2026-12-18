@@ -5,6 +5,7 @@ import hashlib
 import json
 import operator
 import os
+import re
 import random
 import shutil
 import subprocess
@@ -1029,10 +1030,119 @@ def timezone():
     root.mainloop()
 
 
+# ------------------------------------------------------------------ сеть
+def sh(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True).stdout
+
+
+def wifi_interfaces():
+    base = "/sys/class/net"
+    return [n for n in sorted(os.listdir(base)) if os.path.isdir(f"{base}/{n}/wireless")]
+
+
+def wired_status():
+    out = []
+    for n in sorted(os.listdir("/sys/class/net")):
+        if n == "lo" or os.path.isdir(f"/sys/class/net/{n}/wireless"):
+            continue
+        addr = re.search(r"inet (\S+)", sh("ip", "-4", "addr", "show", n))
+        out.append(f"{n}: {addr.group(1) if addr else 'нет адреса'}")
+    return "; ".join(out) or "проводной сети нет"
+
+
+def network():
+    """Проводная сеть и Wi-Fi: поиск сетей, подключение, отключение."""
+    root = window("Сеть", "480x470+400+100")
+    wired, state, password = tk.StringVar(), tk.StringVar(), tk.StringVar()
+    ifs = wifi_interfaces()
+    ifc = ifs[0] if ifs else None
+    tk.Label(root, textvariable=wired, anchor="w").pack(fill="x", padx=14, pady=(12, 0))
+    tk.Label(root, textvariable=state, font=BOLD, anchor="w", wraplength=440,
+             justify="left").pack(fill="x", padx=14, pady=(4, 6))
+    if not ifc:
+        tk.Label(root, text="Адаптера Wi-Fi не найдено.\nДля некоторых карт нужна прошивка, "
+                 "которой пока нет в образе.", justify="left").pack(padx=14, pady=10)
+        wired.set(wired_status())
+        return root.mainloop()
+    tk.Label(root, text=f"Сети Wi-Fi ({ifc}):", anchor="w").pack(fill="x", padx=14)
+    box = tk.Listbox(root, height=9, bd=3, bg=PAPER, fg=INK, selectbackground=ACCENT,
+                     selectforeground=DARK, exportselection=False, font=("DejaVu Sans Mono", 10))
+    box.pack(fill="x", padx=14, pady=6)
+    found = []
+
+    def cli(*args):
+        return sh("wpa_cli", "-i", ifc, *args)
+
+    def status():
+        info = dict(line.split("=", 1) for line in cli("status").splitlines() if "=" in line)
+        wired.set(wired_status())
+        if info.get("wpa_state") == "COMPLETED":
+            state.set(f"Подключено к {info.get('ssid', '?')}, адрес {info.get('ip_address', 'ожидаю')}")
+        else:
+            state.set("Wi-Fi не подключён")
+
+    def scan():
+        state.set("Ищу сети...")
+        cli("scan")
+        root.after(3000, show)
+
+    def show():
+        found.clear()
+        box.delete(0, "end")
+        seen = set()
+        lines = cli("scan_results").splitlines()[1:]
+        for line in sorted(lines, key=lambda s: -int((s.split("\t") + ["0"] * 3)[2] or 0)):
+            parts = line.split("\t")
+            if len(parts) < 5 or not parts[4] or parts[4] in seen:
+                continue
+            seen.add(parts[4])
+            found.append((parts[4], "WPA" in parts[3] or "WEP" in parts[3]))
+            lock = "защищена" if found[-1][1] else "открытая"
+            box.insert("end", f"{parts[4][:28]:30} {parts[2]:>5} дБм  {lock}")
+        status()
+
+    def connect():
+        if not box.curselection():
+            return messagebox.showinfo("Сеть", "Выберите сеть из списка.", parent=root)
+        ssid, secured = found[box.curselection()[0]]
+        if secured and len(password.get()) < 8:
+            return messagebox.showwarning("Сеть", "Пароль сети: от 8 символов.", parent=root)
+        for line in cli("list_networks").splitlines()[1:]:     # старая запись с тем же именем
+            cols = line.split("\t")
+            if len(cols) > 1 and cols[1] == ssid:
+                cli("remove_network", cols[0])
+        number = cli("add_network").strip()
+        cli("set_network", number, "ssid", '"' + ssid + '"')
+        if secured:
+            cli("set_network", number, "psk", '"' + password.get() + '"')
+        else:
+            cli("set_network", number, "key_mgmt", "NONE")
+        cli("select_network", number)
+        cli("save_config")
+        password.set("")
+        state.set(f"Подключаюсь к {ssid}...")
+        root.after(6000, status)
+
+    def disconnect():
+        cli("disconnect")
+        root.after(1000, status)
+
+    tk.Label(root, text="Пароль:", anchor="w").pack(fill="x", padx=14)
+    tk.Entry(root, textvariable=password, show="●").pack(fill="x", padx=14)
+    row = tk.Frame(root)
+    row.pack(pady=8)
+    tk.Button(row, text="Подключиться", bd=3, bg=ACCENT, fg=DARK, command=connect).pack(side="left", padx=4)
+    tk.Button(row, text="Искать сети", bd=3, command=scan).pack(side="left", padx=4)
+    tk.Button(row, text="Отключиться", bd=3, command=disconnect).pack(side="left", padx=4)
+    show()
+    scan()
+    root.mainloop()
+
+
 PROGRAMS = {"init": init, "notepad": notepad, "calc": calc, "files": files,
             "trash": trash, "reader": reader, "snake": snake, "browser": browser,
             "login": lambda: lock("login"), "lock": lock, "pin": pin,
-            "storage": storage, "time": timezone}
+            "storage": storage, "time": timezone, "net": network}
 
 if __name__ == "__main__":
     name = sys.argv[1] if len(sys.argv) > 1 else ""

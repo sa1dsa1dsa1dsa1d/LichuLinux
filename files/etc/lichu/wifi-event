@@ -1,0 +1,6 @@
+#!/bin/sh
+# wpa_cli вызывает: wifi-event ИНТЕРФЕЙС СОБЫТИЕ
+case "$2" in
+CONNECTED) udhcpc -b -i "$1" -q >/dev/null 2>&1 ;;
+DISCONNECTED) ip addr flush dev "$1" ;;
+esac

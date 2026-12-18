@@ -22,8 +22,8 @@ run() {   # $1 - имя, дальше параметры подключения 
     done
     kill $pid; wait $pid 2>/dev/null || true
     tail -n 25 out/$name.log
-    grep -E '^(Mem:|STAT|DOAS|TEST|NTPLOG)' out/$name.log || true
-    for mark in "shell ok" "user ok" "doas ok" "tz ok" "window ok" "overlay ok" "udev restart ok" "DONE"; do
+    grep -E '^(Mem:|STAT|DOAS|TEST|NTPLOG|WIFI)' out/$name.log || true
+    for mark in "shell ok" "user ok" "doas ok" "tz ok" "wifi ok" "window ok" "overlay ok" "udev restart ok" "DONE"; do
         grep -q "TEST $mark" out/$name.log || { echo "ПРОВАЛ $name: нет '$mark'"; exit 1; }
     done
     [ -z "${WANT:-}" ] || grep -q "TEST $WANT" out/$name.log || { echo "ПРОВАЛ $name: нет '$WANT'"; exit 1; }

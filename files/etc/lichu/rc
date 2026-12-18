@@ -37,6 +37,7 @@ if [ -n "$dev" ]; then
     fi
 fi
 ip link set lo up
+/etc/lichu/wifi
 # сеть настраивается в фоне и не задерживает рабочий стол
 if [ -e /sys/class/net/eth0 ]; then
     ip link set eth0 up

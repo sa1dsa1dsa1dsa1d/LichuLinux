@@ -26,6 +26,14 @@ fi
 for i in $(seq 30); do [ -e /run/lichu-ntp-ok ] && break; sleep 1; done
 echo "STAT ntp=$([ -e /run/lichu-ntp-ok ] && echo ok || echo none)"
 echo "NTPLOG $(cat /run/lichu-ntp.log 2>&1 | tr '\n' ' ' | cut -c1-200) route=$(ip route | head -1)"
+# Wi-Fi: в QEMU нет настоящего адаптера, поэтому поднимаем эмулированный
+# (mac80211_hwsim) и проверяем, что wpa_supplicant на нём отвечает
+modprobe -q mac80211_hwsim radios=1 2>/dev/null
+for i in $(seq 10); do ls /sys/class/net/*/wireless >/dev/null 2>&1 && break; sleep 1; done
+/etc/lichu/wifi; sleep 2
+wl=$(basename "$(dirname "$(ls -d /sys/class/net/*/wireless 2>/dev/null | head -1)")")
+if [ -n "$wl" ] && wpa_cli -i "$wl" status 2>&1 | grep -q '^wpa_state='; then echo "TEST wifi ok"
+else echo "WIFI iface=[$wl] $(ls /sys/class/net | tr '\n' ' ') $(wpa_cli -i "$wl" status 2>&1 | head -2 | tr '\n' ' ') mod=$(lsmod | grep -c hwsim)"; fi
 # окно программы должно открываться и не ронять оболочку
 DISPLAY=:0 LANG=C.UTF-8 /usr/local/bin/lichu calc >/dev/null 2>&1 &
 app=$!

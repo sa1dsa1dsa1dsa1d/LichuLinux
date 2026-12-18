@@ -15,7 +15,15 @@ apk add --root $ROOT --initdb --no-cache --repositories-file /etc/apk/repositori
     alpine-baselayout alpine-keys alpine-release apk-tools busybox busybox-binsh musl-utils \
     linux-lts mkinitfs linux-firmware-none linux-firmware-amdgpu eudev bash \
     xorg-server xinit xrdb setxkbmap libx11 libxft xf86-input-libinput \
-    xterm font-misc-misc font-dejavu python3 python3-tkinter ca-certificates-bundle doas e2fsprogs tzdata
+    xterm font-misc-misc font-dejavu python3 python3-tkinter ca-certificates-bundle doas e2fsprogs tzdata wpa_supplicant iw wireless-regdb
+
+# прошивки Wi-Fi: Realtek (RTL8723BE и родственные в ноутбуках HP). Если пакета в выпуске
+# нет, сборка не падает, но строка ниже покажет, что Wi-Fi останется без прошивки
+for fw in linux-firmware-rtlwifi linux-firmware-rtw88; do
+    apk add --root $ROOT --no-cache --repositories-file /etc/apk/repositories $fw \
+        || echo "НЕТ ПАКЕТА $fw"
+done
+echo "Прошивки Wi-Fi: $(find $ROOT/lib/firmware -path '*rtlwifi*' -o -path '*rtw88*' | wc -l)"
 
 # из прошивок AMD оставляем только Stoney Ridge (ноутбуки HP 15-rb0xx),
 # чтобы образ не разрастался; для другой видеокарты AMD уберите эту строку
@@ -44,11 +52,12 @@ chmod 644 $ROOT/etc/doas.conf $ROOT/etc/doas.d/lichu.conf
 chmod +x $ROOT/etc/lichu/shots $ROOT/etc/lichu/selftest $ROOT/etc/lichu/rc $ROOT/etc/lichu/down $ROOT/etc/lichu/session \
     $ROOT/etc/lichu/xinitrc $ROOT/usr/local/bin/* $ROOT/usr/share/lichu/neofetch
 
-# выбрасываем модули для того, чего в Lichu нет: звук, Wi-Fi, Bluetooth, ТВ-тюнеры,
+# выбрасываем модули для того, чего в Lichu нет: звук, Bluetooth, редкие Wi-Fi, ТВ-тюнеры,
 # серверное железо, редкие сети и файловые системы. Зависимости остальных сохраняются.
 KVER=$(ls $ROOT/lib/modules)
-DROP='^kernel/(sound/|net/(bluetooth|wireless|mac80211|sctp|tipc|dccp|rds|can|ax25|netrom|rose|appletalk|atm|x25|ceph|sunrpc|9p|batman-adv|openvswitch|l2tp|nfc|6lowpan|ieee802154)/'
-DROP="$DROP"'|drivers/(staging|infiniband|isdn|bluetooth|iio|comedi|atm|fpga|firewire|media/(usb|pci|platform|tuners|dvb-frontends|radio|i2c)|net/(wireless|can|wan|hamradio|arcnet|fddi|ieee802154|wwan))/'
+DROP='^kernel/(sound/|net/(bluetooth|sctp|tipc|dccp|rds|can|ax25|netrom|rose|appletalk|atm|x25|ceph|sunrpc|9p|batman-adv|openvswitch|l2tp|nfc|6lowpan|ieee802154)/'
+DROP="$DROP"'|drivers/(staging|infiniband|isdn|bluetooth|iio|comedi|atm|fpga|firewire|media/(usb|pci|platform|tuners|dvb-frontends|radio|i2c)|net/(can|wan|hamradio|arcnet|fddi|ieee802154|wwan))/'
+DROP="$DROP"'|drivers/net/wireless/(admtek|atmel|cisco|intersil|marvell|microchip|purelifi|quantenna|rsi|silabs|st|ti|zydas|legacy)/'
 DROP="$DROP"'|drivers/net/ethernet/(mellanox|chelsio|qlogic|netronome|cavium|hisilicon|huawei|pensando|sfc|fungible|google|amazon|microsoft)/'
 DROP="$DROP"'|drivers/scsi/(lpfc|qla2xxx|qla4xxx|bfa|csiostor|qedf|qedi|be2iscsi|bnx2fc)/'
 DROP="$DROP"'|fs/(nfs|nfsd|smb|ceph|gfs2|ocfs2|xfs|btrfs|jfs|afs|coda|orangefs|f2fs|ubifs|jffs2)/)'

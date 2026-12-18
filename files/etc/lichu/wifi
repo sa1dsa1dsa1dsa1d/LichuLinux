@@ -1,0 +1,14 @@
+#!/bin/sh
+# Запуск Wi-Fi: на каждом беспроводном адаптере wpa_supplicant, адрес берёт wifi-event
+conf=/home/lichu/.config/lichu/wifi.conf
+mkdir -p /home/lichu/.config/lichu /run/wpa_supplicant
+[ -e $conf ] || cp /etc/lichu/wpa_supplicant.conf $conf
+chmod 600 $conf
+for d in /sys/class/net/*/wireless; do
+    [ -d "$d" ] || continue
+    ifc=$(basename "$(dirname "$d")")
+    pgrep -f "wpa_supplicant.*-i $ifc" >/dev/null && continue
+    ip link set "$ifc" up
+    wpa_supplicant -B -i "$ifc" -c $conf -P /run/wpa_supplicant-$ifc.pid >/dev/null 2>&1
+    wpa_cli -i "$ifc" -a /etc/lichu/wifi-event -B >/dev/null 2>&1
+done
