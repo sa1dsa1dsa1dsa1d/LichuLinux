@@ -1139,10 +1139,68 @@ def network():
     root.mainloop()
 
 
+# ------------------------------------------------------------------ звук
+def mixer_control():
+    """Главный регулятор громкости: Master, иначе первый, у которого есть громкость."""
+    names = re.findall(r"Simple mixer control '([^']+)'", sh("amixer", "scontrols"))
+    for want in ("Master", "Speaker", "PCM"):
+        if want in names:
+            return want
+    return names[0] if names else None
+
+
+def sound():
+    """Громкость, выключение звука и пробный сигнал."""
+    root = window("Звук", "380x260+440+160")
+    control = mixer_control()
+    state = tk.StringVar()
+    if not control:
+        tk.Label(root, text="Звуковой карты не найдено.", font=BOLD).pack(pady=(30, 6))
+        tk.Label(root, text="Нужна карта HDA (в большинстве ноутбуков) или USB.",
+                 fg="#c9b8a6").pack()
+        return root.mainloop()
+    volume, muted = tk.IntVar(value=50), tk.BooleanVar(value=False)
+
+    def read():
+        out = sh("amixer", "sget", control)
+        got = re.search(r"\[(\d+)%\]", out)
+        if got:
+            volume.set(int(got.group(1)))
+        muted.set("[off]" in out)
+        state.set(f"{control}: {volume.get()}%" + (", звук выключен" if muted.get() else ""))
+
+    def set_volume(value):
+        sh("amixer", "-q", "sset", control, f"{int(float(value))}%")
+        state.set(f"{control}: {int(float(value))}%" + (", звук выключен" if muted.get() else ""))
+
+    def toggle():
+        sh("amixer", "-q", "sset", control, "mute" if muted.get() else "unmute")
+        read()
+
+    def beep():
+        import wave, struct, math, tempfile
+        path = os.path.join(tempfile.gettempdir(), "lichu-beep.wav")
+        with wave.open(path, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+            w.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * 440 * i / 22050)
+                                              * min(1, (22050 - i) / 2000))) for i in range(22050)))
+        subprocess.Popen(["aplay", "-q", path])
+
+    tk.Label(root, textvariable=state, font=BOLD).pack(pady=(18, 6))
+    tk.Scale(root, from_=0, to=100, orient="horizontal", length=320, variable=volume,
+             showvalue=False, command=set_volume, bg=FACE, troughcolor=PAPER, bd=0,
+             highlightthickness=0, activebackground=ACCENT).pack()
+    tk.Checkbutton(root, text="Выключить звук", variable=muted, command=toggle, bg=FACE, fg=INK,
+                   selectcolor=PAPER, activebackground=FACE, activeforeground=INK).pack(pady=8)
+    tk.Button(root, text="Проверить звук", bd=3, bg=ACCENT, fg=DARK, command=beep).pack(pady=6)
+    read()
+    root.mainloop()
+
+
 PROGRAMS = {"init": init, "notepad": notepad, "calc": calc, "files": files,
             "trash": trash, "reader": reader, "snake": snake, "browser": browser,
             "login": lambda: lock("login"), "lock": lock, "pin": pin,
-            "storage": storage, "time": timezone, "net": network}
+            "storage": storage, "time": timezone, "net": network, "sound": sound}
 
 if __name__ == "__main__":
     name = sys.argv[1] if len(sys.argv) > 1 else ""

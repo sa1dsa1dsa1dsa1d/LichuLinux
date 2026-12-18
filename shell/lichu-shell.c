@@ -43,7 +43,7 @@ static const struct app { const char *label, *menu, *cmd; } apps[] = {
     {"браузер", "Браузер", "lichu browser"}, {"блокнот", "Блокнот", "lichu notepad"},
     {"змейка", "Змейка", "lichu snake"}, {NULL, "Калькулятор", "lichu calc"},
     {NULL, "Читалка", "lichu reader"}, {NULL, "Корзина", "lichu trash"},
-    {NULL, "Сеть", "lichu net"}, {NULL, "Время", "lichu time"}, {NULL, "Хранилище", "lichu storage"}, {NULL, "Пин-код", "lichu pin"}, {NULL, "Заблокировать", "lichu lock"},
+    {NULL, "Звук", "lichu sound"}, {NULL, "Сеть", "lichu net"}, {NULL, "Время", "lichu time"}, {NULL, "Хранилище", "lichu storage"}, {NULL, "Пин-код", "lichu pin"}, {NULL, "Заблокировать", "lichu lock"},
     {NULL, "Перезагрузка", "doas reboot"}, {NULL, "Выключение", "doas poweroff"},
 };
 #define NAPPS ((int)(sizeof apps / sizeof apps[0]))

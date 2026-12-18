@@ -1,0 +1,8 @@
+#!/bin/sh
+# Звук: после загрузки многие карты молчат, потому что выход выключен
+modprobe -q snd_hda_intel 2>/dev/null
+ls /dev/snd/controlC* >/dev/null 2>&1 || exit 0
+for c in Master Headphone Speaker PCM; do
+    amixer -q sset "$c" 80% unmute 2>/dev/null
+done
+exit 0

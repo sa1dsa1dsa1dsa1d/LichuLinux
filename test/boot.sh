@@ -8,7 +8,7 @@ QEMU="qemu-system-x86_64 $KVM -m 1024 -smp 2 -display none -no-reboot"
 # диск для хранилища /home: пустой ext4 с меткой, виден обоим запускам ниже
 truncate -s 64M out/home.img
 mke2fs -q -F -t ext4 -L LICHUHOME out/home.img
-HOME_DISK="-drive file=out/home.img,format=raw,if=virtio"
+HOME_DISK="-drive file=out/home.img,format=raw,if=virtio -audiodev none,id=snd0 -device intel-hda -device hda-duplex,audiodev=snd0"
 
 run() {   # $1 - имя, дальше параметры подключения носителя; WANT - ещё одна отметка
     name=$1; shift
@@ -22,7 +22,7 @@ run() {   # $1 - имя, дальше параметры подключения 
     done
     kill $pid; wait $pid 2>/dev/null || true
     tail -n 25 out/$name.log
-    grep -E '^(Mem:|STAT|DOAS|TEST|NTPLOG|WIFI)' out/$name.log || true
+    grep -E '^(Mem:|STAT|DOAS|TEST|NTPLOG|WIFI|SOUND)' out/$name.log || true
     for mark in "shell ok" "user ok" "doas ok" "tz ok" "wifi ok" "window ok" "overlay ok" "udev restart ok" "DONE"; do
         grep -q "TEST $mark" out/$name.log || { echo "ПРОВАЛ $name: нет '$mark'"; exit 1; }
     done
