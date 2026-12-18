@@ -15,7 +15,7 @@ apk add --root $ROOT --initdb --no-cache --repositories-file /etc/apk/repositori
     alpine-baselayout alpine-keys alpine-release apk-tools busybox busybox-binsh musl-utils \
     linux-lts mkinitfs linux-firmware-none linux-firmware-amdgpu eudev bash \
     xorg-server xinit xrdb setxkbmap libx11 libxft xf86-input-libinput \
-    xterm font-misc-misc font-dejavu python3 python3-tkinter ca-certificates-bundle doas
+    xterm font-misc-misc font-dejavu python3 python3-tkinter ca-certificates-bundle doas e2fsprogs
 
 # из прошивок AMD оставляем только Stoney Ridge (ноутбуки HP 15-rb0xx),
 # чтобы образ не разрастался; для другой видеокарты AMD уберите эту строку

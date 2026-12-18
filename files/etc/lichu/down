@@ -1,2 +1,10 @@
 #!/bin/sh
 sync
+# закрываем хранилище /home, чтобы файлы точно легли на диск
+if mountpoint -q /run/lichu-home; then
+    killall5 -9 2>/dev/null
+    sleep 1
+    sync
+    umount /home 2>/dev/null
+    umount /run/lichu-home 2>/dev/null || mount -o remount,ro /run/lichu-home
+fi

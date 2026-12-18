@@ -873,9 +873,63 @@ def pin():
     root.mainloop()
 
 
+# ------------------------------------------------------------------ хранилище для /home
+def storage():
+    """Окно, где можно создать хранилище, чтобы файлы переживали выключение."""
+    root = window("Хранилище", "460x330+420+160")
+    state = tk.StringVar()
+    tk.Label(root, textvariable=state, font=BOLD, wraplength=420, justify="left").pack(
+        anchor="w", padx=14, pady=(12, 4))
+    tk.Label(root, text="Куда можно создать (подойдёт пустой диск или раздел):").pack(
+        anchor="w", padx=14)
+    box = tk.Listbox(root, height=7, bd=3, selectmode="single", bg=PAPER, fg=INK,
+                     selectbackground=ACCENT, selectforeground=DARK, font=("DejaVu Sans Mono", 10))
+    box.pack(fill="x", padx=14, pady=6)
+    rows = []
+
+    def refresh():
+        got = subprocess.run(["lichu-persist", "status"], capture_output=True, text=True)
+        if got.returncode == 0:
+            dev, size, free = got.stdout.strip().split("\t")
+            state.set(f"Хранилище подключено: {dev}, {size}, свободно {free}")
+        else:
+            state.set("Хранилища нет: файлы пропадут при выключении")
+        rows.clear()
+        box.delete(0, "end")
+        for line in subprocess.run(["lichu-persist", "list"], capture_output=True,
+                                   text=True).stdout.splitlines():
+            dev, size, kind, label = (line.split("\t") + ["", ""])[:4]
+            rows.append(dev)
+            box.insert("end", f"{dev:12} {size:>8}  {kind}  {label}")
+
+    def create():
+        if not box.curselection():
+            return messagebox.showinfo("Хранилище", "Выберите диск или раздел.", parent=root)
+        dev = rows[box.curselection()[0]]
+        if not messagebox.askyesno(
+                "Хранилище", f"Всё, что записано на {dev}, будет стёрто.\nСоздать хранилище?",
+                icon="warning", parent=root):
+            return
+        got = subprocess.run(["doas", "/usr/local/bin/lichu-persist", "create", dev],
+                             capture_output=True, text=True)
+        messagebox.showinfo("Хранилище", (got.stdout + got.stderr).strip() or "Готово", parent=root)
+        refresh()
+
+    row = tk.Frame(root)
+    row.pack(pady=6)
+    tk.Button(row, text="Создать хранилище", bd=3, bg=ACCENT, fg=DARK, command=create).pack(
+        side="left", padx=4)
+    tk.Button(row, text="Обновить", bd=3, command=refresh).pack(side="left", padx=4)
+    tk.Label(root, text="Хранилище подключается при загрузке и лежит под /home.",
+             fg="#c9b8a6").pack(pady=(4, 0))
+    refresh()
+    root.mainloop()
+
+
 PROGRAMS = {"init": init, "notepad": notepad, "calc": calc, "files": files,
             "trash": trash, "reader": reader, "snake": snake, "browser": browser,
-            "login": lambda: lock("login"), "lock": lock, "pin": pin}
+            "login": lambda: lock("login"), "lock": lock, "pin": pin,
+            "storage": storage}
 
 if __name__ == "__main__":
     name = sys.argv[1] if len(sys.argv) > 1 else ""

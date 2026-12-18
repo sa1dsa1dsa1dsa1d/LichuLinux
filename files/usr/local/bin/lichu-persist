@@ -1,0 +1,110 @@
+#!/usr/bin/python3
+"""Хранилище для /home: раздел или пустой диск с меткой LICHUHOME.
+
+  lichu-persist status          подключено ли хранилище
+  lichu-persist list            куда его можно создать
+  lichu-persist create ДИСК     стереть ДИСК и сделать на нём хранилище (нужен root)
+"""
+import os
+import re
+import subprocess
+import sys
+
+LABEL = "LICHUHOME"
+
+
+def run(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
+def mounts():
+    with open("/proc/mounts") as f:
+        return [line.split() for line in f]
+
+
+def parent(name):
+    """Диск, которому принадлежит раздел (sda1 -> sda)."""
+    path = os.path.realpath(f"/sys/class/block/{name}")
+    up = os.path.basename(os.path.dirname(path))
+    return up if up != "block" else name
+
+
+def describe(name):
+    size = int(open(f"/sys/class/block/{name}/size").read()) * 512
+    info = run("blkid", f"/dev/{name}").stdout
+    label = re.search(r'LABEL="([^"]*)"', info)
+    kind = re.search(r'TYPE="([^"]*)"', info)
+    return {"name": name, "size": size, "label": label and label.group(1),
+            "type": kind and kind.group(1)}
+
+
+def boot_devices():
+    """Носитель, с которого запущена система: его трогать нельзя."""
+    names = set()
+    for src, mp, *_ in mounts():
+        if mp in ("/media/lichu", "/media/lichu/") and src.startswith("/dev/"):
+            n = os.path.basename(src)
+            names |= {n, parent(n)}
+    return names
+
+
+def candidates():
+    boot = boot_devices()
+    busy = {os.path.basename(m[0]) for m in mounts() if m[0].startswith("/dev/")} | boot
+    found = []
+    for name in sorted(os.listdir("/sys/class/block")):
+        if re.match(r"(loop|ram|sr|fd|dm-|zram|nbd)", name):
+            continue
+        base = f"/sys/class/block/{name}"
+        is_disk = not os.path.exists(f"{base}/partition")
+        if is_disk and any(e.startswith(name) and e != name for e in os.listdir(base)):
+            continue                               # у диска есть разделы: берём их
+        if name in busy or parent(name) in boot:
+            continue
+        found.append(describe(name))
+    return found
+
+
+def current():
+    for src, mp, *_ in mounts():
+        if mp == "/run/lichu-home":
+            return src
+    return None
+
+
+def fmt(size):
+    return f"{size / 2**30:.1f} ГБ" if size >= 2**30 else f"{size // 2**20} МБ"
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
+    if cmd == "status":
+        src = current()
+        if not src:
+            print("не подключено")
+            return 1
+        st = os.statvfs("/home")
+        print(f"{src}\t{fmt(st.f_blocks * st.f_frsize)}\t{fmt(st.f_bavail * st.f_frsize)}")
+        return 0
+    if cmd == "list":
+        for c in candidates():
+            print(f"/dev/{c['name']}\t{fmt(c['size'])}\t{c['type'] or 'пусто'}\t{c['label'] or ''}")
+        return 0
+    if cmd == "create" and len(sys.argv) == 3:
+        if os.geteuid() != 0:
+            return print("нужны права администратора: doas lichu-persist create ДИСК") or 1
+        name = os.path.basename(sys.argv[2])
+        if name not in {c["name"] for c in candidates()}:
+            return print(f"{sys.argv[2]}: сюда хранилище создать нельзя") or 1
+        if current():
+            return print("хранилище уже подключено") or 1
+        r = run("mke2fs", "-t", "ext4", "-F", "-q", "-L", LABEL, f"/dev/{name}")
+        if r.returncode:
+            return print(r.stderr.strip() or "mke2fs не сработал") or 1
+        print("Готово. Хранилище подключится после перезагрузки.")
+        return 0
+    print(__doc__)
+    return 2
+
+
+sys.exit(main())

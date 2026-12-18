@@ -5,7 +5,12 @@ set -eu
 KVM=""; [ -w /dev/kvm ] && KVM="-enable-kvm -cpu host"
 QEMU="qemu-system-x86_64 $KVM -m 1024 -smp 2 -display none -no-reboot"
 
-run() {   # $1 - имя, дальше параметры подключения носителя
+# диск для хранилища /home: пустой ext4 с меткой, виден обоим запускам ниже
+truncate -s 64M out/home.img
+mke2fs -q -F -t ext4 -L LICHUHOME out/home.img
+HOME_DISK="-drive file=out/home.img,format=raw,if=virtio"
+
+run() {   # $1 - имя, дальше параметры подключения носителя; WANT - ещё одна отметка
     name=$1; shift
     echo "=== $name"
     $QEMU "$@" -kernel out/vmlinuz -initrd out/initrd \
@@ -21,10 +26,11 @@ run() {   # $1 - имя, дальше параметры подключения 
     for mark in "shell ok" "user ok" "doas ok" "window ok" "overlay ok" "udev restart ok" "DONE"; do
         grep -q "TEST $mark" out/$name.log || { echo "ПРОВАЛ $name: нет '$mark'"; exit 1; }
     done
+    [ -z "${WANT:-}" ] || grep -q "TEST $WANT" out/$name.log || { echo "ПРОВАЛ $name: нет '$WANT'"; exit 1; }
 }
-run cd -cdrom lichu.iso
-run usb -drive file=lichu.iso,format=raw,if=none,id=stick,readonly=on \
-    -device qemu-xhci -device usb-storage,drive=stick
+WANT="home new" run cd -cdrom lichu.iso $HOME_DISK
+WANT="home ok" run usb -drive file=lichu.iso,format=raw,if=none,id=stick,readonly=on \
+    -device qemu-xhci -device usb-storage,drive=stick $HOME_DISK
 
 # обычная загрузка через GRUB, несколько раз подряд: ловим плавающие сбои.
 # В копии образа к параметрам ядра добавлен отчёт в последовательный порт.

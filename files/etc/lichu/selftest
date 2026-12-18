@@ -12,6 +12,12 @@ pgrep -x lichu-shell >/dev/null && echo "TEST shell ok"
 out=$(su lichu -s /bin/sh -c 'doas -C /etc/doas.conf /sbin/reboot' 2>&1)
 echo "DOAS [$out] $(ls -l /usr/bin/doas 2>&1) $(grep '^root:' /etc/shadow | cut -c1-12)"
 case "$out" in *"permit nopass"*) grep -q '^root:[!*]' /etc/shadow && echo "TEST doas ok" ;; esac
+# хранилище /home (проверка загрузки подключает диск с меткой LICHUHOME):
+# первый запуск кладёт файл, следующий его находит
+if mountpoint -q /run/lichu-home && [ "$(stat -c %U /home/lichu)" = lichu ]; then
+    if [ -f /home/lichu/marker ]; then echo "TEST home ok"
+    else su lichu -s /bin/sh -c 'echo persist >/home/lichu/marker' && sync && echo "TEST home new"; fi
+fi
 # окно программы должно открываться и не ронять оболочку
 DISPLAY=:0 LANG=C.UTF-8 /usr/local/bin/lichu calc >/dev/null 2>&1 &
 app=$!

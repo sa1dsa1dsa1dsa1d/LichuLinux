@@ -25,6 +25,17 @@ hostname lichu
 ) >/dev/null 2>&1 &
 for i in $(seq 100); do [ -e /run/lichu-triggered ] && break; sleep 0.1; done
 udevadm settle --timeout=20          # не ждём вечно, даже если служба упала
+# хранилище для /home: раздел или диск с меткой LICHUHOME, если он есть
+modprobe -q ext4
+dev=$(findfs LABEL=LICHUHOME 2>/dev/null)
+if [ -n "$dev" ]; then
+    mkdir -p /run/lichu-home
+    e2fsck -p "$dev" >/dev/null 2>&1          # после неаккуратного выключения
+    if mount -t ext4 -o noatime "$dev" /run/lichu-home; then
+        [ -d /run/lichu-home/lichu ] || cp -a /home/lichu /run/lichu-home/
+        mount --bind /run/lichu-home /home
+    fi
+fi
 ip link set lo up
 # сеть настраивается в фоне и не задерживает рабочий стол
 if [ -e /sys/class/net/eth0 ]; then
