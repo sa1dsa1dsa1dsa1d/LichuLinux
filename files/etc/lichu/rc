@@ -43,7 +43,7 @@ if [ -e /sys/class/net/eth0 ]; then
     udhcpc -b -i eth0 >/dev/null 2>&1 &
     # время по сети: ждём, пока появится маршрут, и один раз сверяем часы
     (for i in $(seq 60); do ip route | grep -q default && break; sleep 1; done
-     lichu-timesync >/run/lichu-ntp.log 2>&1 && touch /run/lichu-ntp-ok) &
+     /usr/local/bin/lichu-timesync >/run/lichu-ntp.log 2>&1 && touch /run/lichu-ntp-ok) &
 fi
 # самопроверка: включается только параметром ядра lichu.test
 grep -q lichu.test /proc/cmdline && /etc/lichu/selftest >/dev/ttyS0 2>&1 &
