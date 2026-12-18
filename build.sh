@@ -15,7 +15,7 @@ apk add --root $ROOT --initdb --no-cache --repositories-file /etc/apk/repositori
     alpine-baselayout alpine-keys alpine-release apk-tools busybox busybox-binsh musl-utils \
     linux-lts mkinitfs linux-firmware-none linux-firmware-amdgpu eudev bash \
     xorg-server xinit xrdb setxkbmap libx11 libxft xf86-input-libinput \
-    xterm font-misc-misc font-dejavu python3 python3-tkinter ca-certificates-bundle doas e2fsprogs
+    xterm font-misc-misc font-dejavu python3 python3-tkinter ca-certificates-bundle doas e2fsprogs tzdata
 
 # из прошивок AMD оставляем только Stoney Ridge (ноутбуки HP 15-rb0xx),
 # чтобы образ не разрастался; для другой видеокарты AMD уберите эту строку
@@ -58,6 +58,11 @@ awk -v drop="$DROP" '{m=$1; sub(/:$/,"",m); all[m]=1
 echo "SIZE dropped_modules=$(wc -l < /tmp/drop)"
 while read -r m; do rm "$ROOT/lib/modules/$KVER/$m"; done < /tmp/drop
 chroot $ROOT depmod $KVER
+
+# часовые пояса: нужны только сами зоны (без дублей posix/right), по умолчанию Москва
+rm -rf $ROOT/usr/share/zoneinfo/posix $ROOT/usr/share/zoneinfo/right
+ln -sf /usr/share/zoneinfo/Europe/Moscow $ROOT/etc/localtime
+chroot $ROOT busybox --list | grep -qx ntpd || { echo "в busybox нет ntpd"; exit 1; }
 
 # документация, переводы и части Python, которые никто не запускает
 rm -rf $ROOT/usr/share/man $ROOT/usr/share/doc $ROOT/usr/share/gtk-doc $ROOT/usr/share/locale \

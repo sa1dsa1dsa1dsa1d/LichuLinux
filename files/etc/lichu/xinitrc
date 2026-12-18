@@ -1,5 +1,7 @@
 #!/bin/sh
 export LANG=C.UTF-8
+# часовой пояс: выбранный в окне «Время» или Москва
+TZ=$(cat /home/lichu/.config/lichu/timezone 2>/dev/null); export TZ=${TZ:-Europe/Moscow}
 setxkbmap -layout us,ru -option grp:alt_shift_toggle
 xrdb -nocpp -merge /etc/lichu/Xresources
 # экран входа; проверка загрузки (lichu.test) его пропускает

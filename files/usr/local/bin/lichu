@@ -926,10 +926,113 @@ def storage():
     root.mainloop()
 
 
+# ------------------------------------------------------------------ время и часовой пояс
+ZONEINFO = "/usr/share/zoneinfo"
+TZ_FILE = os.path.join(os.path.expanduser("~"), ".config", "lichu", "timezone")
+
+
+def zone_names():
+    names = []
+    for base, dirs, files in os.walk(ZONEINFO):
+        dirs[:] = [d for d in dirs if d not in ("posix", "right")]
+        for name in files:
+            path = os.path.join(base, name)
+            rel = os.path.relpath(path, ZONEINFO)
+            if ("/" in rel or rel == "UTC") and not rel.startswith(("Etc/", "SystemV/", "US/")):
+                try:
+                    with open(path, "rb") as f:
+                        if f.read(4) == b"TZif":
+                            names.append(rel)
+                except OSError:
+                    pass
+    return sorted(names)
+
+
+def timezone():
+    """Часовой пояс и сверка часов по сети."""
+    root = window("Время", "440x440+420+100")
+    try:
+        with open(TZ_FILE, encoding="utf-8") as f:
+            zone = f.read().strip()
+    except OSError:
+        zone = ""
+    zone = zone or os.environ.get("TZ") or "Europe/Moscow"
+    os.environ["TZ"] = zone
+    time.tzset()
+    shown, status, query = tk.StringVar(), tk.StringVar(), tk.StringVar()
+    tk.Label(root, textvariable=shown, font=("DejaVu Sans", 20, "bold")).pack(pady=(12, 0))
+    tk.Label(root, textvariable=status, fg="#c9b8a6").pack()
+    tk.Label(root, text="Часовой пояс (можно искать по названию):").pack(anchor="w", padx=14, pady=(8, 0))
+    tk.Entry(root, textvariable=query).pack(fill="x", padx=14)
+    frame = tk.Frame(root)
+    frame.pack(fill="both", expand=True, padx=14, pady=6)
+    scroll = tk.Scrollbar(frame)
+    box = tk.Listbox(frame, bd=3, bg=PAPER, fg=INK, selectbackground=ACCENT,
+                     selectforeground=DARK, exportselection=False, yscrollcommand=scroll.set)
+    scroll.config(command=box.yview)
+    scroll.pack(side="right", fill="y")
+    box.pack(side="left", fill="both", expand=True)
+    names, current = zone_names(), [zone]
+
+    def fill_list(*_):
+        box.delete(0, "end")
+        want = query.get().lower().replace(" ", "_")
+        for name in names:
+            if want in name.lower():
+                box.insert("end", name)
+                if name == current[0]:
+                    box.selection_set("end")
+                    box.see("end")
+
+    def tick():
+        shown.set(time.strftime("%H:%M:%S"))
+        root.after(500, tick)
+
+    def apply():
+        if not box.curselection():
+            return
+        chosen = box.get(box.curselection()[0])
+        os.makedirs(os.path.dirname(TZ_FILE), exist_ok=True)
+        with open(TZ_FILE, "w", encoding="utf-8") as f:
+            f.write(chosen + "\n")
+        os.environ["TZ"] = chosen
+        time.tzset()
+        current[0] = chosen
+        subprocess.run(["pkill", "-USR1", "lichu-shell"])      # панель перечитает пояс
+        status.set(f"Пояс: {chosen}")
+
+    sync = []
+
+    def watch():
+        if sync[0].poll() is None:
+            return root.after(300, watch)
+        status.set("Время сверено по сети" if sync[0].returncode == 0
+                   else "Не удалось: нет сети или сервер не ответил")
+        button.config(state="normal")
+
+    def start_sync():
+        button.config(state="disabled")
+        status.set("Сверяю часы...")
+        sync[:] = [subprocess.Popen(["doas", "/usr/local/bin/lichu-timesync"],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)]
+        watch()
+
+    row = tk.Frame(root)
+    row.pack(pady=6)
+    tk.Button(row, text="Применить", bd=3, bg=ACCENT, fg=DARK, command=apply).pack(side="left", padx=4)
+    button = tk.Button(row, text="Сверить по сети", bd=3, command=start_sync)
+    button.pack(side="left", padx=4)
+    query.trace_add("write", fill_list)
+    fill_list()
+    status.set(f"Пояс: {zone}")
+    tick()
+    root.mainloop()
+
+
 PROGRAMS = {"init": init, "notepad": notepad, "calc": calc, "files": files,
             "trash": trash, "reader": reader, "snake": snake, "browser": browser,
             "login": lambda: lock("login"), "lock": lock, "pin": pin,
-            "storage": storage}
+            "storage": storage, "time": timezone}
 
 if __name__ == "__main__":
     name = sys.argv[1] if len(sys.argv) > 1 else ""

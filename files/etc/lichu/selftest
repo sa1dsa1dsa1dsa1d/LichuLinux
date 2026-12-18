@@ -18,6 +18,12 @@ if mountpoint -q /run/lichu-home && [ "$(stat -c %U /home/lichu)" = lichu ]; the
     if [ -f /home/lichu/marker ]; then echo "TEST home ok"
     else su lichu -s /bin/sh -c 'echo persist >/home/lichu/marker' && sync && echo "TEST home new"; fi
 fi
+# время: пояс задан (по умолчанию Москва, это UTC+3) и действует в рабочем столе
+if grep -qa '^TZ=' /proc/$(pidof lichu-shell)/environ && \
+   [ "$(( ($(date -u +%H | sed 's/^0//;s/^$/0/') + 3) % 24 ))" = "$(TZ=Europe/Moscow date +%H | sed 's/^0//;s/^$/0/')" ]; then
+    echo "TEST tz ok"
+fi
+echo "STAT ntp=$([ -e /run/lichu-ntp-ok ] && echo ok || echo none)"
 # окно программы должно открываться и не ронять оболочку
 DISPLAY=:0 LANG=C.UTF-8 /usr/local/bin/lichu calc >/dev/null 2>&1 &
 app=$!

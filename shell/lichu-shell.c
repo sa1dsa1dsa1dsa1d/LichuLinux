@@ -43,7 +43,7 @@ static const struct app { const char *label, *menu, *cmd; } apps[] = {
     {"браузер", "Браузер", "lichu browser"}, {"блокнот", "Блокнот", "lichu notepad"},
     {"змейка", "Змейка", "lichu snake"}, {NULL, "Калькулятор", "lichu calc"},
     {NULL, "Читалка", "lichu reader"}, {NULL, "Корзина", "lichu trash"},
-    {NULL, "Хранилище", "lichu storage"}, {NULL, "Пин-код", "lichu pin"}, {NULL, "Заблокировать", "lichu lock"},
+    {NULL, "Время", "lichu time"}, {NULL, "Хранилище", "lichu storage"}, {NULL, "Пин-код", "lichu pin"}, {NULL, "Заблокировать", "lichu lock"},
     {NULL, "Перезагрузка", "doas reboot"}, {NULL, "Выключение", "doas poweroff"},
 };
 #define NAPPS ((int)(sizeof apps / sizeof apps[0]))
@@ -59,6 +59,7 @@ static struct client clients[MAX_CLIENTS];
 static int nclients;
 static struct client *focused;
 static int menu_open, menu_hover = -1;
+static volatile sig_atomic_t tz_changed;
 static int popup_open, popup_hover = -1, wall_index;
 static Atom wm_protocols, wm_delete, wm_take_focus, net_name, utf8, wm_state, net_active;
 static Cursor arrow, move_cursor, size_cursor;
@@ -162,6 +163,27 @@ static void wallpaper(void) {
     XSetWindowBackgroundPixmap(dpy, root, p);
     XClearWindow(dpy, root);
     XFreePixmap(dpy, p);
+}
+
+/* часовой пояс: ~/.config/lichu/timezone; окно «Время» присылает SIGUSR1 после смены */
+static void tz_load(void) {
+    const char *home = getenv("HOME");
+    char path[300], zone[100];
+    if (!home || snprintf(path, sizeof path, "%s/.config/lichu/timezone", home) >= (int)sizeof path)
+        return;
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    if (fgets(zone, sizeof zone, f)) {
+        zone[strcspn(zone, "\r\n")] = 0;
+        if (zone[0] && !strstr(zone, "..") && zone[0] != '/') setenv("TZ", zone, 1);
+    }
+    fclose(f);
+    tzset();
+}
+
+static void on_usr1(int sig) {
+    (void)sig;
+    tz_changed = 1;
 }
 
 /* выбранные обои запоминаются в ~/.config/lichu/wallpaper */
@@ -813,6 +835,8 @@ int main(void) {
     sw = DisplayWidth(dpy, screen);
     sh = DisplayHeight(dpy, screen);
     signal(SIGCHLD, SIG_IGN);
+    signal(SIGUSR1, on_usr1);
+    tz_load();
 
     XSetErrorHandler(detect_wm);
     XSelectInput(dpy, root, SubstructureRedirectMask | SubstructureNotifyMask | ButtonPressMask);
@@ -872,6 +896,12 @@ int main(void) {
             handle(&e);
         }
         time_t now = time(NULL);
+        if (tz_changed) {
+            tz_changed = 0;
+            tz_load();
+            minute = -1;
+            draw_panel();
+        }
         if (localtime(&now)->tm_min != minute) {
             minute = localtime(&now)->tm_min;
             draw_clock();

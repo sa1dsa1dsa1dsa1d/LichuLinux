@@ -1,0 +1,3 @@
+#!/bin/sh
+# Один раз сверить часы по сети
+exec timeout 25 ntpd -q -n -p ru.pool.ntp.org -p pool.ntp.org
