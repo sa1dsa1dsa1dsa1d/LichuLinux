@@ -23,7 +23,9 @@ if grep -qa '^TZ=' /proc/$(pidof lichu-shell)/environ && \
    [ "$(( ($(date -u +%H | sed 's/^0//;s/^$/0/') + 3) % 24 ))" = "$(TZ=Europe/Moscow date +%H | sed 's/^0//;s/^$/0/')" ]; then
     echo "TEST tz ok"
 fi
+for i in $(seq 30); do [ -e /run/lichu-ntp-ok ] && break; sleep 1; done
 echo "STAT ntp=$([ -e /run/lichu-ntp-ok ] && echo ok || echo none)"
+echo "NTPLOG $(cat /run/lichu-ntp.log 2>&1 | tr '\n' ' ' | cut -c1-200) route=$(ip route | head -1)"
 # окно программы должно открываться и не ронять оболочку
 DISPLAY=:0 LANG=C.UTF-8 /usr/local/bin/lichu calc >/dev/null 2>&1 &
 app=$!
