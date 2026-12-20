@@ -46,4 +46,9 @@ show 10-trash lichu trash
 python3 -B -c 'import importlib.machinery as m; l=m.SourceFileLoader("l","/usr/local/bin/lichu").load_module(); l.pin_save("2468")' 2>/dev/null
 show 11-lock lichu lock
 rm -f /home/lichu/.config/lichu/pin
+show 12-storage lichu storage
+modprobe -q mac80211_hwsim radios=1; /etc/lichu/wifi; sleep 2
+show 13-network lichu net
+show 14-sound lichu sound
+show 15-time lichu time
 echo "SHOT end" >/dev/ttyS0

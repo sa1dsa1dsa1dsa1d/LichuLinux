@@ -13,9 +13,15 @@ old = b"quiet loglevel=3"
 assert data.count(old) == 1
 open("out/shots.iso", "wb").write(data.replace(old, b"lichu.shots".ljust(16)))
 
+# диск для хранилища и звуковая карта, чтобы окна «Хранилище» и «Звук» были не пустыми
+subprocess.run(["truncate", "-s", "64M", "out/home.img"], check=True)
+subprocess.run(["mke2fs", "-q", "-F", "-t", "ext4", "-L", "LICHUHOME", "out/home.img"], check=True)
+extra = ["-drive", "file=out/home.img,format=raw,if=virtio", "-audiodev", "none,id=snd0",
+         "-device", "intel-hda", "-device", "hda-duplex,audiodev=snd0"]
+
 kvm = ["-enable-kvm", "-cpu", "host"] if os.access("/dev/kvm", os.W_OK) else []
 qemu = subprocess.Popen(["qemu-system-x86_64", *kvm, "-m", "1024", "-smp", "2", "-display", "none",
-                         "-cdrom", "out/shots.iso", "-serial", "file:out/shots.log",
+                         "-cdrom", "out/shots.iso", *extra, "-serial", "file:out/shots.log",
                          "-monitor", "unix:out/monitor,server,nowait"])
 time.sleep(2)
 monitor = socket.socket(socket.AF_UNIX)
