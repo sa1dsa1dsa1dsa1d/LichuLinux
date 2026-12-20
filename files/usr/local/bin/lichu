@@ -1043,7 +1043,7 @@ def wifi_interfaces():
 def wired_status():
     out = []
     for n in sorted(os.listdir("/sys/class/net")):
-        if n == "lo" or os.path.isdir(f"/sys/class/net/{n}/wireless"):
+        if n == "lo" or n.startswith("hwsim") or os.path.isdir(f"/sys/class/net/{n}/wireless"):
             continue
         addr = re.search(r"inet (\S+)", sh("ip", "-4", "addr", "show", n))
         out.append(f"{n}: {addr.group(1) if addr else 'нет адреса'}")
