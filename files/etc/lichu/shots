@@ -51,4 +51,6 @@ modprobe -q mac80211_hwsim radios=1; /etc/lichu/wifi; sleep 2
 show 13-network lichu net
 show 14-sound lichu sound
 show 15-time lichu time
+show 16-about lichu about
+show 17-processes lichu about Процессы
 echo "SHOT end" >/dev/ttyS0

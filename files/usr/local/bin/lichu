@@ -6,6 +6,7 @@ import json
 import operator
 import os
 import re
+import signal
 import random
 import shutil
 import subprocess
@@ -1197,10 +1198,152 @@ def sound():
     root.mainloop()
 
 
+# ------------------------------------------------------------------ о системе и монитор
+def sysinfo():
+    """Сведения о системе из /proc: словарь для окна и для проверки загрузки."""
+    mem = {}
+    with open("/proc/meminfo") as f:
+        for line in f:
+            key, value = line.split(":")
+            mem[key] = int(value.split()[0]) // 1024
+    cpu, cores = "?", 0
+    with open("/proc/cpuinfo") as f:
+        for line in f:
+            if line.startswith("model name") and cpu == "?":
+                cpu = line.split(":", 1)[1].strip()
+            if line.startswith("processor"):
+                cores += 1
+    try:
+        with open("/lib/apk/db/installed") as f:
+            packages = sum(1 for line in f if line.startswith("P:"))
+    except OSError:
+        packages = 0
+    name = "LichuLinux"
+    try:
+        with open("/etc/os-release") as f:
+            for line in f:
+                if line.startswith("PRETTY_NAME="):
+                    name = line.split("=", 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    with open("/proc/uptime") as f:
+        up = int(float(f.read().split()[0]))
+    return {"os": name, "kernel": os.uname().release, "cpu": cpu, "cores": cores,
+            "mem_total": mem["MemTotal"], "mem_used": mem["MemTotal"] - mem["MemAvailable"],
+            "packages": packages, "uptime": up, "user": os.environ.get("USER") or __import__("getpass").getuser()}
+
+
+def processes():
+    """Процессы по убыванию занятой памяти: (МБ, pid, имя, владелец)."""
+    rows = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            with open(f"/proc/{pid}/status") as f:
+                info = dict(line.split(":", 1) for line in f if ":" in line)
+            if "VmRSS" not in info:
+                continue                                # потоки ядра
+            rss = int(info["VmRSS"].split()[0]) / 1024
+            rows.append((rss, int(pid), info["Name"].strip(), int(info["Uid"].split()[0])))
+        except (OSError, ValueError, KeyError):
+            continue
+    return sorted(rows, reverse=True)
+
+
+def about(tab="Система"):
+    """Окно «О системе»: сведения и список процессов с памятью."""
+    root = window("О системе", "520x470+380+90")
+    tabs = tk.Frame(root)
+    tabs.pack(fill="x", padx=10, pady=(10, 0))
+    body = tk.Frame(root)
+    body.pack(fill="both", expand=True, padx=10, pady=8)
+    pages = {}
+
+    def show(name):
+        for key, (frame, button) in pages.items():
+            frame.pack_forget()
+            button.config(bg=ACCENT if key == name else FACE, fg=DARK if key == name else INK)
+        pages[name][0].pack(fill="both", expand=True)
+
+    for name in ("Система", "Процессы"):
+        frame = tk.Frame(body)
+        button = tk.Button(tabs, text=name, bd=3, width=12, command=lambda n=name: show(n))
+        button.pack(side="left", padx=(0, 4))
+        pages[name] = (frame, button)
+
+    # --- вкладка «Система»
+    page = pages["Система"][0]
+    tk.Label(page, text="LichuLinux", font=("DejaVu Sans", 22, "bold"), fg=ACCENT).pack(pady=(6, 0))
+    tk.Label(page, text="лёгкая система на основе Alpine Linux", fg="#c9b8a6").pack(pady=(0, 10))
+    values, grid = {}, tk.Frame(page)
+    grid.pack(fill="x", padx=16)
+    for row, (key, title) in enumerate((("os", "Система"), ("kernel", "Ядро"), ("cpu", "Процессор"),
+                                        ("mem", "Память"), ("packages", "Пакетов"),
+                                        ("uptime", "Работает"), ("user", "Пользователь"))):
+        tk.Label(grid, text=title, fg="#c9b8a6", anchor="w", width=13).grid(row=row, column=0, sticky="w", pady=2)
+        values[key] = tk.Label(grid, text="", anchor="w", justify="left", wraplength=320, font=BOLD)
+        values[key].grid(row=row, column=1, sticky="w")
+    bar = tk.Canvas(page, width=440, height=18, bg=PAPER, bd=0, highlightthickness=1,
+                    highlightbackground="#6a4a3a")
+    bar.pack(pady=(14, 0))
+
+    # --- вкладка «Процессы»
+    page = pages["Процессы"][0]
+    head = tk.Label(page, text="", anchor="w", font=("DejaVu Sans Mono", 10, "bold"))
+    head.pack(fill="x")
+    frame = tk.Frame(page)
+    frame.pack(fill="both", expand=True, pady=4)
+    scroll = tk.Scrollbar(frame)
+    box = tk.Listbox(frame, bd=3, bg=PAPER, fg=INK, selectbackground=ACCENT, selectforeground=DARK,
+                     font=("DejaVu Sans Mono", 10), exportselection=False, yscrollcommand=scroll.set)
+    scroll.config(command=box.yview)
+    scroll.pack(side="right", fill="y")
+    box.pack(side="left", fill="both", expand=True)
+    shown = []
+
+    def end():
+        if not box.curselection():
+            return
+        pid = shown[box.curselection()[0]]
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except PermissionError:
+            messagebox.showinfo("Процессы", "Это чужой процесс: нужны права администратора.", parent=root)
+        except ProcessLookupError:
+            pass
+
+    tk.Button(page, text="Завершить процесс", bd=3, command=end).pack(pady=2)
+
+    def refresh():
+        info = sysinfo()
+        values["os"].config(text=info["os"])
+        values["kernel"].config(text=info["kernel"])
+        values["cpu"].config(text=f"{info['cpu']} ({info['cores']} яд.)")
+        values["mem"].config(text=f"занято {info['mem_used']} из {info['mem_total']} МБ")
+        values["packages"].config(text=str(info["packages"] or "—"))
+        hours, rest = divmod(info["uptime"], 3600)
+        values["uptime"].config(text=f"{hours} ч {rest // 60} мин {rest % 60} с")
+        values["user"].config(text=info["user"])
+        bar.delete("all")
+        bar.create_rectangle(0, 0, 440 * info["mem_used"] // info["mem_total"], 18, fill=ACCENT, width=0)
+        head.config(text=f"{'МБ':>7}  {'PID':>6}  Процесс")
+        keep = box.yview()[0]
+        box.delete(0, "end")
+        shown.clear()
+        for rss, pid, name, uid in processes()[:60]:
+            shown.append(pid)
+            box.insert("end", f"{rss:7.1f}  {pid:6d}  {name}{'' if uid else '  (root)'}")
+        box.yview_moveto(keep)
+        root.after(2000, refresh)
+
+    show(tab if tab in pages else "Система")
+    refresh()
+    root.mainloop()
+
+
 PROGRAMS = {"init": init, "notepad": notepad, "calc": calc, "files": files,
             "trash": trash, "reader": reader, "snake": snake, "browser": browser,
             "login": lambda: lock("login"), "lock": lock, "pin": pin,
-            "storage": storage, "time": timezone, "net": network, "sound": sound}
+            "storage": storage, "time": timezone, "net": network, "sound": sound, "about": about}
 
 if __name__ == "__main__":
     name = sys.argv[1] if len(sys.argv) > 1 else ""

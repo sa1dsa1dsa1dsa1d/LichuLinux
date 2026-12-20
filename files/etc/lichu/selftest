@@ -37,6 +37,8 @@ else echo "WIFI iface=[$wl] $(ls /sys/class/net | tr '\n' ' ') $(wpa_cli -i "$wl
 # звук: карта найдена и у неё есть регулятор (в QEMU это эмулированная HDA)
 if aplay -l 2>/dev/null | grep -q '^card' && amixer scontrols 2>/dev/null | grep -q Simple; then echo "TEST sound ok"
 else echo "SOUND $(aplay -l 2>&1 | head -2 | tr '\n' ' ') mod=$(lsmod | grep -c snd) dev=$(ls /dev/snd 2>&1 | tr '\n' ' ')"; fi
+# сведения о системе для окна «О системе» читаются
+python3 -B -c 'import importlib.machinery as m; l=m.SourceFileLoader("l","/usr/local/bin/lichu").load_module(); i=l.sysinfo(); assert i["mem_total"]>0 and i["kernel"] and l.processes()' 2>/dev/null && echo "TEST about ok"
 # окно программы должно открываться и не ронять оболочку
 DISPLAY=:0 LANG=C.UTF-8 /usr/local/bin/lichu calc >/dev/null 2>&1 &
 app=$!
