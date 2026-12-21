@@ -59,6 +59,11 @@ static const struct app { const char *label, *menu, *cmd; } apps[] = {
 
 static Display *dpy;
 static Window root, panel, menu, clockwin, popup;
+#define NICONS 5
+#define ICON_W 84
+#define ICON_H 84
+static Window iconwin[NICONS];
+static int icon_sel = -1;
 static int screen, sw, sh;
 static unsigned long px[NCOLORS];
 static XftColor xc[NCOLORS];
@@ -274,6 +279,77 @@ static void draw_clock(void) {
     }
     snprintf(s, sizeof s, "%s, %d %s", days[t->tm_wday], t->tm_mday, months[t->tm_mon]);
     text(clockwin, font, C_DIM, (330 - text_width(font, s, strlen(s))) / 2, 148, s, 320);
+}
+
+/* ------------------------------------------------------------ значки на столе */
+static const struct icon { const char *label, *cmd; } icons[NICONS] = {
+    {"Файлы", "lichu files"}, {"Терминал", "xterm"}, {"Браузер", "lichu browser"},
+    {"Блокнот", "lichu notepad"}, {"Корзина", "lichu trash"}};
+
+static void spawn(const char *cmd);
+static void draw_icon(int i) {
+    Window w = iconwin[i];
+    int x = (ICON_W - 40) / 2, y = 10;
+    box(w, 0, 0, ICON_W, ICON_H, i == icon_sel ? C_HOVER : C_BAR);
+    if (i == icon_sel) {
+        XSetForeground(dpy, gc, px[C_ORANGE]);
+        XDrawRectangle(dpy, w, gc, 0, 0, ICON_W - 1, ICON_H - 1);
+    }
+    switch (i) {
+    case 0:                                     /* папка */
+        box(w, x, y + 6, 18, 6, C_YELLOW);
+        box(w, x, y + 11, 40, 26, C_YELLOW);
+        box(w, x, y + 18, 40, 2, C_ORANGE);
+        break;
+    case 1:                                     /* терминал */
+        box(w, x, y + 4, 40, 32, C_LINE);
+        box(w, x + 2, y + 6, 36, 28, C_WIN);
+        text(w, bold, C_GREEN, x + 6, y + 27, ">_", 30);
+        break;
+    case 2:                                     /* браузер: глобус */
+        XSetForeground(dpy, gc, px[C_ORANGE]);
+        XFillArc(dpy, w, gc, x + 2, y + 2, 36, 36, 0, 360 * 64);
+        XSetForeground(dpy, gc, px[C_BAR]);
+        XDrawArc(dpy, w, gc, x + 12, y + 2, 16, 36, 0, 360 * 64);
+        XDrawLine(dpy, w, gc, x + 2, y + 20, x + 38, y + 20);
+        XDrawArc(dpy, w, gc, x + 2, y + 10, 36, 20, 0, 360 * 64);
+        break;
+    case 3:                                     /* блокнот */
+        box(w, x + 6, y + 2, 28, 36, C_CREAM);
+        box(w, x + 6, y + 2, 28, 5, C_ORANGE);
+        for (int r = 0; r < 4; r++) box(w, x + 10, y + 13 + r * 6, 20, 2, C_DIM);
+        break;
+    case 4:                                     /* корзина */
+        box(w, x + 6, y + 6, 28, 4, C_DIM);
+        box(w, x + 15, y + 2, 10, 4, C_DIM);
+        box(w, x + 9, y + 12, 22, 26, C_DIM);
+        for (int r = 0; r < 3; r++) box(w, x + 14 + r * 6, y + 16, 2, 18, C_LINE);
+        break;
+    }
+    int n = strlen(icons[i].label);
+    text(w, font, C_CREAM, (ICON_W - text_width(font, icons[i].label, n)) / 2, 70, icons[i].label,
+         ICON_W - 4);
+}
+
+static int icon_of(Window w) {
+    for (int i = 0; i < NICONS; i++)
+        if (iconwin[i] == w) return i;
+    return -1;
+}
+
+static void icon_click(int i, Time t) {
+    static Time last;
+    static int last_i = -1;
+    int old = icon_sel;
+    icon_sel = i;
+    if (old >= 0 && old != i) draw_icon(old);
+    draw_icon(i);
+    if (last_i == i && t - last < 400) {
+        spawn(icons[i].cmd);
+        last_i = -1;
+        return;
+    }
+    last_i = i, last = t;
 }
 
 /* ------------------------------------------------------------ панель */
@@ -700,6 +776,7 @@ static void spawn(const char *cmd) {
 static void redraw_all(void) {
     draw_panel();
     draw_clock();
+    for (int i = 0; i < NICONS; i++) draw_icon(i);
     for (int i = 0; i < nclients; i++) draw_frame(&clients[i]);
 }
 
@@ -720,7 +797,17 @@ static void button(XButtonEvent *e) {
         }
         return;
     }
-    if (e->button == Button3 && (e->window == root || e->window == clockwin)) {
+    for (int i = 0; i < NICONS; i++)
+        if (e->window == iconwin[i] && e->button == Button1 && !menu_open) {
+            icon_click(i, e->time);
+            return;
+        }
+    if (icon_sel >= 0 && e->window != panel && !find(e->window)) {
+        int old = icon_sel;
+        icon_sel = -1;
+        draw_icon(old);
+    }
+    if (e->button == Button3 && (e->window == root || e->window == clockwin || icon_of(e->window) >= 0)) {
         if (menu_open) show_menu(0);
         show_popup(1, e->x_root, e->y_root);
         return;
@@ -793,6 +880,7 @@ static void key(XKeyEvent *e) {
 
 static void handle(XEvent *e) {
     struct client *c;
+    int i;
     switch (e->type) {
     case MapRequest:
         c = find(e->xmaprequest.window);
@@ -839,6 +927,7 @@ static void handle(XEvent *e) {
         else if (e->xexpose.window == menu) draw_menu();
         else if (e->xexpose.window == popup) draw_popup();
         else if (e->xexpose.window == clockwin) draw_clock();
+        else if ((i = icon_of(e->xexpose.window)) >= 0) draw_icon(i);
         else if ((c = find(e->xexpose.window))) draw_frame(c);
         break;
     case MotionNotify:
@@ -923,7 +1012,12 @@ int main(void) {
 
     wall_index = cfg_read("wallpaper", NWALLS);
     wallpaper();
-    clockwin = bar_window(sw / 15, BAR_H + 40, 330, 170);
+    for (int i = 0; i < NICONS; i++) {
+        iconwin[i] = bar_window(14, BAR_H + 20 + i * (ICON_H + 10), ICON_W, ICON_H);
+        XMapWindow(dpy, iconwin[i]);
+        XLowerWindow(dpy, iconwin[i]);
+    }
+    clockwin = bar_window(sw / 15 + 100, BAR_H + 40, 330, 170);
     XSetWindowBorderWidth(dpy, clockwin, 2);
     XMapWindow(dpy, clockwin);
     XLowerWindow(dpy, clockwin);
