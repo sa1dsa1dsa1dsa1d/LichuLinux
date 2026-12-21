@@ -25,11 +25,19 @@
 #define MENU_W 210
 #define POP_W 200
 #define NWALLS 3
+#define NACC 3
 
 enum { C_BAR, C_WIN, C_EDGE, C_EDGE_OFF, C_ORANGE, C_CREAM, C_DIM, C_LINE, C_RED, C_YELLOW,
        C_GREEN, C_HOVER, NCOLORS };
 static const char *color_names[NCOLORS] = {"#15100d", "#1b1512", "#e07b25", "#5a4a40", "#f08a2c",
     "#f6ead7", "#8a7a6c", "#3b2f29", "#d9534f", "#e0b13a", "#8fd18a", "#3b2a1f"};
+
+/* акцентный цвет: рамка и подсветка активного окна, «Пуск», цифры часов */
+static const struct accent { const char *name, *edge, *bright, *hover; } accents[NACC] = {
+    {"Оранжевый", "#e07b25", "#f08a2c", "#3b2a1f"},
+    {"Красный личи", "#c9382b", "#ea5a49", "#3b2220"},
+    {"Зелёный лист", "#4f9a45", "#7cc76f", "#1f3320"},
+};
 
 struct client {
     Window win, frame;
@@ -43,6 +51,7 @@ static const struct app { const char *label, *menu, *cmd; } apps[] = {
     {"браузер", "Браузер", "lichu browser"}, {"блокнот", "Блокнот", "lichu notepad"},
     {"змейка", "Змейка", "lichu snake"}, {NULL, "Калькулятор", "lichu calc"},
     {NULL, "Читалка", "lichu reader"}, {NULL, "Корзина", "lichu trash"},
+    {NULL, "Сапёр", "lichu mines"}, {NULL, "Часы", "lichu clock"},
     {NULL, "О системе", "lichu about"}, {NULL, "Звук", "lichu sound"}, {NULL, "Сеть", "lichu net"}, {NULL, "Время", "lichu time"}, {NULL, "Хранилище", "lichu storage"}, {NULL, "Пин-код", "lichu pin"}, {NULL, "Заблокировать", "lichu lock"},
     {NULL, "Перезагрузка", "doas reboot"}, {NULL, "Выключение", "doas poweroff"},
 };
@@ -60,13 +69,33 @@ static int nclients;
 static struct client *focused;
 static int menu_open, menu_hover = -1;
 static volatile sig_atomic_t tz_changed;
-static int popup_open, popup_hover = -1, wall_index;
+static int popup_open, popup_hover = -1, wall_index, accent_index;
 static Atom wm_protocols, wm_delete, wm_take_focus, net_name, utf8, wm_state, net_active;
 static Cursor arrow, move_cursor, size_cursor;
 
 /* щелчки по панели: где что нарисовано */
 static struct hit { int x, w, app; Window win; } hits[96];
 static int nhits;
+
+static unsigned long rgb_of(const char *hex) {
+    unsigned v = 0;
+    sscanf(hex, "#%x", &v);
+    XColor c = {.red = ((v >> 16) & 255) * 257, .green = ((v >> 8) & 255) * 257, .blue = (v & 255) * 257};
+    XAllocColor(dpy, DefaultColormap(dpy, screen), &c);
+    return c.pixel;
+}
+
+static void accent_colors(void) {
+    color_names[C_EDGE] = accents[accent_index].edge;
+    color_names[C_ORANGE] = accents[accent_index].bright;
+    color_names[C_HOVER] = accents[accent_index].hover;
+    static const int changed[3] = {C_EDGE, C_ORANGE, C_HOVER};
+    for (int k = 0; k < 3; k++) {
+        XftColorAllocName(dpy, DefaultVisual(dpy, screen), DefaultColormap(dpy, screen),
+                          color_names[changed[k]], &xc[changed[k]]);
+        px[changed[k]] = xc[changed[k]].pixel;
+    }
+}
 
 /* ------------------------------------------------------------ рисование */
 static void box(Drawable d, int x, int y, int w, int h, int color) {
@@ -186,35 +215,35 @@ static void on_usr1(int sig) {
     tz_changed = 1;
 }
 
-/* выбранные обои запоминаются в ~/.config/lichu/wallpaper */
-static int wall_path(char *buf, size_t n) {
+/* настройки рабочего стола лежат в ~/.config/lichu/ВОЗМОЖНОСТЬ: одно число в файле */
+static int cfg_path(const char *name, char *buf, size_t n) {
     const char *home = getenv("HOME");
-    return home && snprintf(buf, n, "%s/.config/lichu/wallpaper", home) < (int)n;
+    return home && snprintf(buf, n, "%s/.config/lichu/%s", home, name) < (int)n;
 }
 
-static void wall_load(void) {
+static int cfg_read(const char *name, int count) {
     char path[300];
-    FILE *f = wall_path(path, sizeof path) ? fopen(path, "r") : NULL;
+    FILE *f = cfg_path(name, path, sizeof path) ? fopen(path, "r") : NULL;
     int v = 0;
     if (f) {
-        if (fscanf(f, "%d", &v) != 1 || v < 0 || v >= NWALLS) v = 0;
+        if (fscanf(f, "%d", &v) != 1 || v < 0 || v >= count) v = 0;
         fclose(f);
     }
-    wall_index = v;
+    return v;
 }
 
-static void wall_save(void) {
+static void cfg_write(const char *name, int value) {
     char path[300], dir[300];
-    if (!wall_path(path, sizeof path)) return;
+    if (!cfg_path(name, path, sizeof path)) return;
     snprintf(dir, sizeof dir, "%s", path);
     for (char *slash = strchr(dir + 1, '/'); slash; slash = strchr(slash + 1, '/')) {
         *slash = 0;
         mkdir(dir, 0755);
         *slash = '/';
-        if (!strcmp(slash, "/wallpaper")) break;
+        if (!strchr(slash + 1, '/')) break;
     }
     FILE *f = fopen(path, "w");
-    if (f) fprintf(f, "%d\n", wall_index), fclose(f);
+    if (f) fprintf(f, "%d\n", value), fclose(f);
 }
 
 /* ------------------------------------------------------------ часы на столе */
@@ -598,19 +627,31 @@ static void show_menu(int open) {
 }
 
 /* ------------------------------------------------------------ меню по правому щелчку */
-#define POP_H ((NWALLS + 1) * ITEM_H + 8)
+#define POP_ROWS (NWALLS + NACC + 2)     /* заголовок, обои, заголовок, цвета */
+#define POP_H (POP_ROWS * ITEM_H + 8)
 
 static void draw_popup(void) {
     box(popup, 0, 0, POP_W, POP_H, C_EDGE);
     box(popup, BORDER, BORDER, POP_W - 2 * BORDER, POP_H - 2 * BORDER, C_BAR);
-    text(popup, font, C_DIM, 16, 4 + 18, "Обои рабочего стола", POP_W - 24);
-    box(popup, 10, 4 + ITEM_H - 1, POP_W - 20, 1, C_LINE);
-    for (int i = 0; i < NWALLS; i++) {
-        int y = 4 + (i + 1) * ITEM_H;
+    for (int row = 0; row < POP_ROWS; row++) {
+        int y = 4 + row * ITEM_H, head = row == 0 || row == NWALLS + 1;
+        if (head) {
+            text(popup, font, C_DIM, 16, y + 18, row ? "Цвет окон и панели" : "Обои рабочего стола",
+                 POP_W - 24);
+            box(popup, 10, y + ITEM_H - 1, POP_W - 20, 1, C_LINE);
+            continue;
+        }
+        int accent = row > NWALLS + 1, i = accent ? row - NWALLS - 2 : row - 1;
+        int chosen = accent ? i == accent_index : i == wall_index;
         char line[64];
-        snprintf(line, sizeof line, "%s %s", i == wall_index ? "\xe2\x97\x8f" : " ", wall_names[i]);
-        if (i == popup_hover) box(popup, 4, y, POP_W - 8, ITEM_H, C_ORANGE);
-        text(popup, font, i == popup_hover ? C_BAR : C_CREAM, 16, y + 18, line, POP_W - 24);
+        snprintf(line, sizeof line, "%s %s", chosen ? "\xe2\x97\x8f" : " ",
+                 accent ? accents[i].name : wall_names[i]);
+        if (row == popup_hover) box(popup, 4, y, POP_W - 8, ITEM_H, C_ORANGE);
+        text(popup, font, row == popup_hover ? C_BAR : C_CREAM, 16, y + 18, line, POP_W - 50);
+        if (accent) {
+            XSetForeground(dpy, gc, rgb_of(accents[i].bright));
+            XFillRectangle(dpy, popup, gc, POP_W - 34, y + 7, 14, 12);
+        }
     }
 }
 
@@ -634,13 +675,15 @@ static void show_popup(int open, int x, int y) {
     }
 }
 
+/* номер строки меню под указателем; заголовки и пустое место дают -1 */
 static int popup_item(int x_root, int y_root) {
     XWindowAttributes a;
     XGetWindowAttributes(dpy, popup, &a);
-    int i = (y_root - a.y - 4) / ITEM_H - 1;
-    if (x_root < a.x || x_root >= a.x + POP_W || y_root < a.y + 4 + ITEM_H || i < 0 || i >= NWALLS)
+    int row = (y_root - a.y - 4) / ITEM_H;
+    if (x_root < a.x || x_root >= a.x + POP_W || y_root < a.y + 4 || row < 0 || row >= POP_ROWS ||
+        row == 0 || row == NWALLS + 1)
         return -1;
-    return i;
+    return row;
 }
 
 static void spawn(const char *cmd) {
@@ -653,15 +696,27 @@ static void spawn(const char *cmd) {
     }
 }
 
+/* после смены акцента перерисовываем всё, что им окрашено */
+static void redraw_all(void) {
+    draw_panel();
+    draw_clock();
+    for (int i = 0; i < nclients; i++) draw_frame(&clients[i]);
+}
+
 /* ------------------------------------------------------------ события */
 static void button(XButtonEvent *e) {
     if (popup_open) {
-        int i = popup_item(e->x_root, e->y_root);
+        int row = popup_item(e->x_root, e->y_root);
         show_popup(0, 0, 0);
-        if (i >= 0 && i != wall_index) {
-            wall_index = i;
+        if (row > 0 && row <= NWALLS && row - 1 != wall_index) {
+            wall_index = row - 1;
             wallpaper();
-            wall_save();
+            cfg_write("wallpaper", wall_index);
+        } else if (row > NWALLS + 1 && row - NWALLS - 2 != accent_index) {
+            accent_index = row - NWALLS - 2;
+            accent_colors();
+            cfg_write("accent", accent_index);
+            redraw_all();
         }
         return;
     }
@@ -850,6 +905,8 @@ int main(void) {
                           color_names[i], &xc[i]);
         px[i] = xc[i].pixel;
     }
+    accent_index = cfg_read("accent", NACC);
+    accent_colors();
     font = XftFontOpenName(dpy, screen, "DejaVu Sans Mono:pixelsize=12");
     bold = XftFontOpenName(dpy, screen, "DejaVu Sans Mono:pixelsize=12:bold");
     wm_protocols = XInternAtom(dpy, "WM_PROTOCOLS", False);
@@ -864,7 +921,7 @@ int main(void) {
     size_cursor = XCreateFontCursor(dpy, XC_bottom_right_corner);
     XDefineCursor(dpy, root, arrow);
 
-    wall_load();
+    wall_index = cfg_read("wallpaper", NWALLS);
     wallpaper();
     clockwin = bar_window(sw / 15, BAR_H + 40, 330, 170);
     XSetWindowBorderWidth(dpy, clockwin, 2);

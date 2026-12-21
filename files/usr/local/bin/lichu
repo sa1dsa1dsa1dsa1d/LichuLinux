@@ -16,7 +16,19 @@ import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
 FACE, INK = "#2e221c", "#f6ead7"
-ACCENT, PAPER, DARK = "#e07b25", "#1b1512", "#0f0b09"
+PAPER, DARK = "#1b1512", "#0f0b09"
+ACCENTS = ["#e07b25", "#c9382b", "#4f9a45"]          # как в оболочке: правый щелчок по столу
+
+
+def _accent():
+    try:
+        with open("/home/lichu/.config/lichu/accent", encoding="utf-8") as f:
+            return ACCENTS[int(f.read())]
+    except (OSError, ValueError, IndexError):
+        return ACCENTS[0]
+
+
+ACCENT = _accent()
 FONT, BOLD, MONO = ("DejaVu Sans", 10), ("DejaVu Sans", 10, "bold"), ("DejaVu Sans Mono", 11)
 
 HOME = os.path.expanduser("~")
@@ -1340,10 +1352,291 @@ def about(tab="Система"):
     root.mainloop()
 
 
+# ------------------------------------------------------------------ сапёр
+LEVELS = {"Легко": (9, 9, 10), "Средне": (12, 12, 24), "Сложно": (16, 16, 40)}
+MINE_COLORS = ["", "#6fa8ff", "#8fd18a", "#ff8a7a", "#b79bff", "#e0b13a", "#5fd0c8", "#f6ead7", "#8a7a6c"]
+
+
+def mine_layout(w, h, count, safe):
+    """Клетки с минами; первая открытая клетка (safe) и её соседи всегда чистые."""
+    near = {(safe[0] + dx, safe[1] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+    cells = [(x, y) for x in range(w) for y in range(h) if (x, y) not in near]
+    return set(random.sample(cells, min(count, len(cells))))
+
+
+def mine_count(mines, x, y):
+    return sum((x + dx, y + dy) in mines for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+
+
+def minesweeper():
+    """Сапёр: левая кнопка открывает, правая ставит флажок."""
+    cell = 28
+    root = window("Сапёр", "350x380+500+120")
+    root.resizable(False, False)
+    state = {"w": 9, "h": 9, "n": 10, "mines": None, "open": set(), "flags": set(),
+             "over": False, "start": None}
+    info, level = tk.StringVar(), tk.StringVar(value="Легко")
+    top = tk.Frame(root)
+    top.pack(fill="x", padx=8, pady=6)
+    tk.Label(top, textvariable=info, font=BOLD).pack(side="left")
+    canvas = tk.Canvas(root, bg=DARK, bd=0, highlightthickness=0)
+    canvas.pack(padx=8, pady=4)
+
+    def new(name=None):
+        if name:
+            level.set(name)
+        w, h, n = LEVELS[level.get()]
+        state.update(w=w, h=h, n=n, mines=None, over=False, start=None)
+        state["open"], state["flags"] = set(), set()
+        canvas.config(width=w * cell, height=h * cell)
+        root.geometry(f"{max(w * cell + 16, 350)}x{h * cell + 120}")
+        draw()
+
+    def draw():
+        canvas.delete("all")
+        for x in range(state["w"]):
+            for y in range(state["h"]):
+                x0, y0 = x * cell, y * cell
+                opened = (x, y) in state["open"]
+                boom = state["over"] and state["mines"] and (x, y) in state["mines"]
+                canvas.create_rectangle(x0 + 1, y0 + 1, x0 + cell - 1, y0 + cell - 1,
+                                        fill="#3b2f29" if not opened else ("#7a2a20" if boom else PAPER),
+                                        outline="")
+                if opened and not boom:
+                    count = mine_count(state["mines"], x, y)
+                    if count:
+                        canvas.create_text(x0 + cell // 2, y0 + cell // 2, text=str(count),
+                                           fill=MINE_COLORS[count], font=BOLD)
+                elif boom:
+                    canvas.create_text(x0 + cell // 2, y0 + cell // 2, text="✱", fill=INK, font=BOLD)
+                elif (x, y) in state["flags"]:
+                    canvas.create_text(x0 + cell // 2, y0 + cell // 2, text="⚑", fill=ACCENT, font=BOLD)
+        left = state["n"] - len(state["flags"])
+        spent = int(time.time() - state["start"]) if state["start"] else 0
+        info.set(f"Мин: {left}    Время: {spent} с")
+
+    def flood(x, y):
+        stack = [(x, y)]
+        while stack:
+            cx, cy = stack.pop()
+            if (cx, cy) in state["open"] or (cx, cy) in state["flags"]:
+                continue
+            if not (0 <= cx < state["w"] and 0 <= cy < state["h"]):
+                continue
+            state["open"].add((cx, cy))
+            if mine_count(state["mines"], cx, cy) == 0:
+                stack += [(cx + dx, cy + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+
+    def click(event):
+        if state["over"]:
+            return
+        x, y = event.x // cell, event.y // cell
+        if not (0 <= x < state["w"] and 0 <= y < state["h"]) or (x, y) in state["flags"]:
+            return
+        if state["mines"] is None:
+            state["mines"] = mine_layout(state["w"], state["h"], state["n"], (x, y))
+            state["start"] = time.time()
+        if (x, y) in state["mines"]:
+            state["over"] = True
+            state["open"] |= state["mines"]
+            info.set("Бабах! Нажмите «Заново»")
+            return draw_end()
+        flood(x, y)
+        if len(state["open"]) == state["w"] * state["h"] - state["n"]:
+            state["over"] = True
+            info.set("Победа!  " + f"{int(time.time() - state['start'])} с")
+            return draw_end(win=True)
+        draw()
+
+    def draw_end(win=False):
+        text = info.get()
+        draw()
+        info.set(text)
+
+    def flag(event):
+        if state["over"] or state["mines"] is None:
+            return
+        cell_ = (event.x // cell, event.y // cell)
+        if cell_ in state["open"]:
+            return
+        state["flags"] ^= {cell_}
+        draw()
+
+    def tick():
+        if state["start"] and not state["over"]:
+            draw()
+        root.after(1000, tick)
+
+    row = tk.Frame(root)
+    row.pack(pady=6)
+    for name in LEVELS:
+        tk.Radiobutton(row, text=name, value=name, variable=level, indicatoron=False, bd=3,
+                       selectcolor=ACCENT, bg=FACE, fg=INK, activebackground=ACCENT,
+                       command=new).pack(side="left", padx=3)
+    tk.Button(row, text="Заново", bd=3, command=new).pack(side="left", padx=8)
+    canvas.bind("<Button-1>", click)
+    canvas.bind("<Button-3>", flag)
+    new()
+    tick()
+    root.mainloop()
+
+
+# ------------------------------------------------------------------ часы: будильник, секундомер, таймер
+def tone(seconds=1.0, freq=660):
+    """Короткий сигнал через aplay (звук включается окном «Звук»)."""
+    import wave, struct, math, tempfile
+    rate = 22050
+    path = os.path.join(tempfile.gettempdir(), "lichu-tone.wav")
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+        total = int(rate * seconds)
+        w.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * freq * i / rate)
+                                          * min(1, (total - i) / 2000))) for i in range(total)))
+    subprocess.Popen(["aplay", "-q", path])
+
+
+def fmt_time(total):
+    total = max(0, int(total))
+    return f"{total // 3600:02d}:{total % 3600 // 60:02d}:{total % 60:02d}"
+
+
+def clock():
+    """Секундомер, таймер и будильник. Будильник и таймер работают, пока окно открыто."""
+    root = window("Часы", "430x400+430+110")
+    now_label = tk.Label(root, text="", font=("DejaVu Sans", 26, "bold"))
+    now_label.pack(pady=(12, 2))
+    note = tk.StringVar()
+    tk.Label(root, textvariable=note, fg="#c9b8a6").pack()
+    tabs = tk.Frame(root)
+    tabs.pack(pady=8)
+    body = tk.Frame(root)
+    body.pack(fill="both", expand=True, padx=12)
+    pages = {}
+
+    def show(name):
+        for key, (frame, button) in pages.items():
+            frame.pack_forget()
+            button.config(bg=ACCENT if key == name else FACE, fg=DARK if key == name else INK)
+        pages[name][0].pack(fill="both", expand=True)
+
+    for name in ("Секундомер", "Таймер", "Будильник"):
+        frame = tk.Frame(body)
+        button = tk.Button(tabs, text=name, bd=3, width=11, command=lambda n=name: show(n))
+        button.pack(side="left", padx=3)
+        pages[name] = (frame, button)
+
+    # секундомер
+    page = pages["Секундомер"][0]
+    sw = {"running": False, "base": 0.0, "since": 0.0, "laps": []}
+    sw_label = tk.Label(page, text="00:00:00.0", font=("DejaVu Sans Mono", 30, "bold"))
+    sw_label.pack(pady=8)
+    laps = tk.Listbox(page, height=5, bd=3, bg=PAPER, fg=INK, font=("DejaVu Sans Mono", 11))
+
+    def sw_elapsed():
+        return sw["base"] + (time.time() - sw["since"] if sw["running"] else 0)
+
+    def sw_toggle():
+        if sw["running"]:
+            sw["base"] = sw_elapsed()
+        else:
+            sw["since"] = time.time()
+        sw["running"] = not sw["running"]
+        sw_go.config(text="Стоп" if sw["running"] else "Старт")
+
+    def sw_lap():
+        if sw_elapsed():
+            laps.insert(0, f"{laps.size() + 1:2d}. {fmt_time(sw_elapsed())}.{int(sw_elapsed() * 10) % 10}")
+
+    def sw_reset():
+        sw.update(running=False, base=0.0)
+        sw_go.config(text="Старт")
+        laps.delete(0, "end")
+
+    row = tk.Frame(page)
+    row.pack()
+    sw_go = tk.Button(row, text="Старт", bd=3, bg=ACCENT, fg=DARK, width=8, command=sw_toggle)
+    sw_go.pack(side="left", padx=3)
+    tk.Button(row, text="Круг", bd=3, width=8, command=sw_lap).pack(side="left", padx=3)
+    tk.Button(row, text="Сброс", bd=3, width=8, command=sw_reset).pack(side="left", padx=3)
+    laps.pack(fill="x", pady=8)
+
+    # таймер
+    page = pages["Таймер"][0]
+    tm = {"end": None}
+    minutes = tk.IntVar(value=5)
+    tm_label = tk.Label(page, text="00:05:00", font=("DejaVu Sans Mono", 30, "bold"))
+    tm_label.pack(pady=8)
+    tk.Spinbox(page, from_=1, to=180, textvariable=minutes, width=5, justify="center",
+               font=("DejaVu Sans", 14)).pack()
+    tk.Label(page, text="минут").pack()
+
+    def tm_start():
+        tm["end"] = time.time() + minutes.get() * 60
+
+    def tm_stop():
+        tm["end"] = None
+        tm_label.config(text=fmt_time(minutes.get() * 60))
+
+    row = tk.Frame(page)
+    row.pack(pady=10)
+    tk.Button(row, text="Запустить", bd=3, bg=ACCENT, fg=DARK, width=10, command=tm_start).pack(side="left", padx=3)
+    tk.Button(row, text="Остановить", bd=3, width=10, command=tm_stop).pack(side="left", padx=3)
+
+    # будильник
+    page = pages["Будильник"][0]
+    al = {"on": False, "fired": None}
+    hour, minute = tk.IntVar(value=7), tk.IntVar(value=0)
+    row = tk.Frame(page)
+    row.pack(pady=18)
+    tk.Spinbox(row, from_=0, to=23, textvariable=hour, width=3, format="%02.0f", wrap=True,
+               font=("DejaVu Sans", 26, "bold")).pack(side="left")
+    tk.Label(row, text=":", font=("DejaVu Sans", 26, "bold")).pack(side="left")
+    tk.Spinbox(row, from_=0, to=59, textvariable=minute, width=3, format="%02.0f", wrap=True,
+               font=("DejaVu Sans", 26, "bold")).pack(side="left")
+    al_state = tk.StringVar(value="Будильник выключен")
+    tk.Label(page, textvariable=al_state, font=BOLD).pack()
+
+    def al_toggle():
+        al["on"] = not al["on"]
+        al["fired"] = None
+        al_button.config(text="Выключить" if al["on"] else "Включить")
+        al_state.set(f"Сработает в {hour.get():02d}:{minute.get():02d}" if al["on"] else "Будильник выключен")
+
+    al_button = tk.Button(page, text="Включить", bd=3, bg=ACCENT, fg=DARK, width=12, command=al_toggle)
+    al_button.pack(pady=12)
+    tk.Label(page, text="Работает, пока окно открыто (его можно свернуть).", fg="#c9b8a6").pack()
+
+    def ring(text):
+        for i in range(4):
+            root.after(i * 1200, tone)
+        messagebox.showinfo("Часы", text, parent=root)
+
+    def tick():
+        now = time.localtime()
+        now_label.config(text=time.strftime("%H:%M:%S", now))
+        note.set(time.strftime("%d.%m.%Y", now))
+        sw_label.config(text=f"{fmt_time(sw_elapsed())}.{int(sw_elapsed() * 10) % 10}")
+        if tm["end"]:
+            left = tm["end"] - time.time()
+            tm_label.config(text=fmt_time(left + 0.99))
+            if left <= 0:
+                tm["end"] = None
+                tm_label.config(text="00:00:00")
+                root.after(50, lambda: ring("Таймер сработал"))
+        if al["on"] and (now.tm_hour, now.tm_min) == (hour.get(), minute.get()) and al["fired"] != now.tm_min:
+            al["fired"] = now.tm_min
+            root.after(50, lambda: ring(f"Будильник: {hour.get():02d}:{minute.get():02d}"))
+        root.after(100, tick)
+
+    show("Секундомер")
+    tick()
+    root.mainloop()
+
+
 PROGRAMS = {"init": init, "notepad": notepad, "calc": calc, "files": files,
             "trash": trash, "reader": reader, "snake": snake, "browser": browser,
             "login": lambda: lock("login"), "lock": lock, "pin": pin,
-            "storage": storage, "time": timezone, "net": network, "sound": sound, "about": about}
+            "storage": storage, "time": timezone, "net": network, "sound": sound, "about": about, "mines": minesweeper, "clock": clock}
 
 if __name__ == "__main__":
     name = sys.argv[1] if len(sys.argv) > 1 else ""

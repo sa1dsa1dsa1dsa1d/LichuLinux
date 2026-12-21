@@ -53,4 +53,6 @@ show 14-sound lichu sound
 show 15-time lichu time
 show 16-about lichu about
 show 17-processes lichu about Процессы
+show 18-mines lichu mines
+show 19-clock lichu clock
 echo "SHOT end" >/dev/ttyS0
