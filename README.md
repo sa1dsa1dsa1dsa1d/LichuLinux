@@ -55,6 +55,10 @@
 <td width="50%" align="center"><img src="docs/screenshots/18-mines.png" alt="Сапёр"><br>Сапёр</td>
 <td width="50%" align="center"><img src="docs/screenshots/19-clock.png" alt="Часы"><br>Часы: секундомер, таймер, будильник</td>
 </tr>
+<tr>
+<td width="50%" align="center"><img src="docs/screenshots/20-paint.png" alt="Рисовалка"><br>Рисовалка (Paint)</td>
+<td width="50%" align="center"><img src="docs/screenshots/05-terminal.png" alt="Терминал"><br>Терминал и fastfetch</td>
+</tr>
 </table>
 
 ## Сравнение: IceWM и своя оболочка
@@ -69,7 +73,7 @@
 | Замер | `main` | `Unstable` | Разница |
 |---|---|---|---|
 | `free`: занято, МиБ | 163 | 155 | −8 |
-| neofetch: память, МиБ | 173 | 167 | −6 |
+| память по neofetch (замер до перехода на fastfetch), МиБ | 173 | 167 | −6 |
 | Пакеты до чистки, МиБ | 543 | 503 | −40 |
 | Образ squashfs, МиБ | 189 | 174 | −15 |
 | Архив с ISO, МиБ | 223 | 208 | −15 |
@@ -92,7 +96,8 @@
 - Змейка и Сапёр
 - Часы: секундомер, таймер и будильник
 - Цвет окон и панели на выбор (правый щелчок по столу)
-- neofetch с логотипом-личи
+- fastfetch с надписью LichuLINUX
+- Рисовалка (Paint): кисть, ластик, линия, прямоугольник, овал, заливка, отмена, сохранение в PNG
 
 ## Roadmap
 
@@ -127,7 +132,8 @@
 - [x] Выбор акцентного цвета
 - [x] Значки на столе (двойной щелчок)
 - [x] «О системе» и монитор процессов
-- [ ] Paint и другие программы
+- [x] Paint (рисовалка)
+- [ ] Другие программы
 
 ### 1.0
 
@@ -182,7 +188,7 @@ qemu-system-x86_64 -m 2G -cdrom lichu.iso
 
 ## Благодарности
 
-[Alpine Linux](https://alpinelinux.org), [neofetch](https://github.com/dylanaraps/neofetch) (Dylan Araps, MIT).
+[Alpine Linux](https://alpinelinux.org), [fastfetch](https://github.com/fastfetch-cli/fastfetch) (MIT).
 
 ## Участие ИИ
 

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Надпись LichuLINUX сверху, под ней обычные строки fastfetch
+printf '\033[38;5;208m'; cat /usr/share/lichu/banner.txt; printf '\033[0m\n'
+exec /usr/bin/fastfetch --config /usr/share/lichu/fastfetch.jsonc "$@"

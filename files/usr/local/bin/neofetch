@@ -1,4 +1,3 @@
 #!/bin/sh
-# Надпись LichuLINUX сверху, под ней обычные строки neofetch
-printf '\033[38;5;208m'; cat /usr/share/lichu/banner.txt; printf '\033[0m\n'
-exec bash /usr/share/lichu/neofetch --off --config /usr/share/lichu/neofetch.conf --colors 208 7 7 208 7 7 "$@"
+# старое имя команды
+exec /usr/local/bin/fastfetch "$@"

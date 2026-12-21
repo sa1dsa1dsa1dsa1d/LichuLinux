@@ -15,7 +15,7 @@ apk add --root $ROOT --initdb --no-cache --repositories-file /etc/apk/repositori
     alpine-baselayout alpine-keys alpine-release apk-tools busybox busybox-binsh musl-utils \
     linux-lts mkinitfs linux-firmware-none linux-firmware-amdgpu eudev bash \
     xorg-server xinit xrdb setxkbmap libx11 libxft xf86-input-libinput \
-    xterm font-misc-misc font-dejavu python3 python3-tkinter ca-certificates-bundle doas e2fsprogs tzdata wpa_supplicant iw wireless-regdb alsa-utils
+    xterm font-misc-misc font-dejavu python3 python3-tkinter ca-certificates-bundle doas fastfetch e2fsprogs tzdata wpa_supplicant iw wireless-regdb alsa-utils
 
 # прошивки Wi-Fi: Realtek (RTL8723BE и родственные в ноутбуках HP). Если пакета в выпуске
 # нет, сборка не падает, но строка ниже покажет, что Wi-Fi останется без прошивки
@@ -40,8 +40,6 @@ cp -r /src/files/. $ROOT/
 mkdir -p $ROOT/usr/local/bin
 cp /tmp/lichu-shell $ROOT/usr/local/bin/lichu-shell
 cp /tmp/repos $ROOT/etc/apk/repositories
-wget -O $ROOT/usr/share/lichu/neofetch \
-    https://raw.githubusercontent.com/dylanaraps/neofetch/7.1.0/neofetch
 # обычный пользователь lichu (пароль lichu: нужен для doas и входа на tty2); root заперт
 chroot $ROOT adduser -D -h /home/lichu -s /bin/sh lichu
 for g in wheel video audio input; do chroot $ROOT addgroup lichu $g 2>/dev/null || true; done
@@ -50,7 +48,7 @@ chroot $ROOT passwd -l root || true
 chmod 4755 $ROOT/usr/bin/doas
 chmod 644 $ROOT/etc/doas.conf $ROOT/etc/doas.d/lichu.conf
 chmod +x $ROOT/etc/lichu/shots $ROOT/etc/lichu/selftest $ROOT/etc/lichu/rc $ROOT/etc/lichu/down $ROOT/etc/lichu/session \
-    $ROOT/etc/lichu/xinitrc $ROOT/usr/local/bin/* $ROOT/usr/share/lichu/neofetch
+    $ROOT/etc/lichu/xinitrc $ROOT/usr/local/bin/*
 
 # выбрасываем модули для того, чего в Lichu нет: Bluetooth, редкие Wi-Fi и звуковые карты (оставлены HDA и USB), ТВ-тюнеры,
 # серверное железо, редкие сети и файловые системы. Зависимости остальных сохраняются.

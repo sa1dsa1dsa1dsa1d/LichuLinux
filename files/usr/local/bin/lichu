@@ -1633,10 +1633,240 @@ def clock():
     root.mainloop()
 
 
+PAINT_COLORS = ["#ffffff", "#000000", "#7f7f7f", "#c3c3c3", "#e07b25", "#c9382b", "#e0b13a", "#fff2a8",
+                "#4f9a45", "#a5d6a0", "#2f6fb5", "#8ecae6", "#7a4aa8", "#d89ad8", "#7a4a2a", "#f0c7a0"]
+
+
+def paint_ellipse(x0, y0, x1, y1):
+    """Точки контура эллипса в рамке (x0, y0)-(x1, y1)."""
+    import math
+    cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, abs(x1 - x0) / 2, abs(y1 - y0) / 2
+    steps = max(8, int(4 * (rx + ry)))
+    return [(round(cx + rx * math.cos(2 * math.pi * i / steps)),
+             round(cy + ry * math.sin(2 * math.pi * i / steps))) for i in range(steps + 1)]
+
+
+def paint_line(x0, y0, x1, y1):
+    """Точки отрезка (алгоритм Брезенхэма)."""
+    points, dx, dy = [], abs(x1 - x0), -abs(y1 - y0)
+    sx, sy = (1 if x0 < x1 else -1), (1 if y0 < y1 else -1)
+    err = dx + dy
+    while True:
+        points.append((x0, y0))
+        if (x0, y0) == (x1, y1):
+            return points
+        e2 = 2 * err
+        if e2 >= dy:
+            err, x0 = err + dy, x0 + sx
+        if e2 <= dx:
+            err, y0 = err + dx, y0 + sy
+
+
+def paint_fill(pix, x, y, new):
+    """Заливка: меняет цвет области, в которой лежит точка (x, y)."""
+    h, w = len(pix), len(pix[0])
+    old = pix[y][x]
+    if old == new:
+        return
+    stack = [(x, y)]
+    while stack:
+        x, y = stack.pop()
+        if pix[y][x] != old:
+            continue
+        left = right = x
+        while left > 0 and pix[y][left - 1] == old:
+            left -= 1
+        while right < w - 1 and pix[y][right + 1] == old:
+            right += 1
+        for i in range(left, right + 1):
+            pix[y][i] = new
+        for ny in (y - 1, y + 1):
+            if 0 <= ny < h:
+                for i in range(left, right + 1):
+                    if pix[ny][i] == old:
+                        stack.append((i, ny))
+
+
+def paint():
+    """Paint: кисть, ластик, фигуры, заливка, отмена и сохранение в PNG."""
+    W, H = 640, 340
+    root = window("Рисовалка", f"{W + 16}x{H + 190}+300+30")
+    root.resizable(False, False)
+    pix = [[0] * W for _ in range(H)]
+    img = tk.PhotoImage(master=root, width=W, height=H)
+    img.put(PAINT_COLORS[0], to=(0, 0, W, H))
+    state = {"tool": "кисть", "color": 1, "size": 3, "start": None, "last": None, "undo": []}
+    status = tk.StringVar(value="Рисуйте левой кнопкой мыши")
+
+    bar = tk.Frame(root)
+    bar.pack(fill="x", padx=6, pady=(6, 2))
+    tool_buttons = {}
+
+    def pick(tool):
+        state["tool"] = tool
+        for name, b in tool_buttons.items():
+            b.config(bg=ACCENT if name == tool else FACE)
+
+    for name in ("кисть", "ластик", "линия", "прямоугольник", "овал", "заливка"):
+        b = tk.Button(bar, text=name, bd=2, bg=FACE, command=lambda n=name: pick(n))
+        b.pack(side="left", padx=1)
+        tool_buttons[name] = b
+
+    bar2 = tk.Frame(root)
+    bar2.pack(fill="x", padx=6, pady=2)
+    palette = tk.Frame(bar2)
+    palette.pack(side="left")
+    swatches = []
+
+    def pick_color(i):
+        state["color"] = i
+        for j, s in enumerate(swatches):
+            s.config(relief="sunken" if j == i else "raised", bd=3 if j == i else 1)
+
+    for i, c in enumerate(PAINT_COLORS):
+        s = tk.Button(palette, bg=c, activebackground=c, width=2, height=1, bd=1,
+                      command=lambda i=i: pick_color(i))
+        s.grid(row=i // 8, column=i % 8, padx=1, pady=1)
+        swatches.append(s)
+    bar3 = tk.Frame(root)
+    bar3.pack(fill="x", padx=6, pady=2)
+    tk.Label(bar3, text="Толщина:").pack(side="left")
+    sizes = tk.Frame(bar3)
+    sizes.pack(side="left", padx=4)
+    size_buttons = {}
+
+    def pick_size(n):
+        state["size"] = n
+        for k, b in size_buttons.items():
+            b.config(bg=ACCENT if k == n else FACE)
+
+    for n in (1, 3, 6, 12):
+        b = tk.Button(sizes, text=str(n), width=3, bd=2, bg=FACE, command=lambda n=n: pick_size(n))
+        b.pack(side="left", padx=1)
+        size_buttons[n] = b
+    actions = tk.Frame(bar3)
+    actions.pack(side="right")
+
+    canvas = tk.Canvas(root, width=W, height=H, bd=0, highlightthickness=1,
+                       highlightbackground=ACCENT, cursor="crosshair")
+    canvas.pack(padx=8, pady=4)
+    canvas.create_image(0, 0, anchor="nw", image=img)
+    tk.Label(root, textvariable=status, anchor="w").pack(fill="x", padx=8)
+
+    def redraw():
+        img.put(" ".join("{" + " ".join(PAINT_COLORS[v] for v in row) + "}" for row in pix),
+                to=(0, 0))
+
+    def stamp(x, y, index):
+        """Круглая точка кисти."""
+        r = state["size"] // 2
+        for dy in range(-r, r + 1):
+            span = int((r * r - dy * dy) ** 0.5) if r else 0
+            yy = y + dy
+            if not 0 <= yy < H:
+                continue
+            a, b = max(0, x - span), min(W - 1, x + span)
+            if a > b:
+                continue
+            for i in range(a, b + 1):
+                pix[yy][i] = index
+            img.put(PAINT_COLORS[index], to=(a, yy, b + 1, yy + 1))
+
+    def stroke(points, index):
+        for x, y in points:
+            stamp(x, y, index)
+
+    def clamp(event):
+        return min(max(event.x, 0), W - 1), min(max(event.y, 0), H - 1)
+
+    def press(event):
+        x, y = clamp(event)
+        state["undo"].append([row[:] for row in pix])
+        del state["undo"][:-10]
+        state["start"] = state["last"] = (x, y)
+        tool = state["tool"]
+        if tool == "заливка":
+            paint_fill(pix, x, y, state["color"])
+            redraw()
+        elif tool in ("кисть", "ластик"):
+            stamp(x, y, 0 if tool == "ластик" else state["color"])
+
+    def shape_points(tool, a, b):
+        if tool == "линия":
+            return paint_line(*a, *b)
+        if tool == "овал":
+            pts = paint_ellipse(*a, *b)
+            return [q for p, q2 in zip(pts, pts[1:]) for q in paint_line(*p, *q2)]
+        (x0, y0), (x1, y1) = a, b
+        return (paint_line(x0, y0, x1, y0) + paint_line(x1, y0, x1, y1) +
+                paint_line(x1, y1, x0, y1) + paint_line(x0, y1, x0, y0))
+
+    def move(event):
+        if not state["start"]:
+            return
+        x, y = clamp(event)
+        tool = state["tool"]
+        if tool in ("кисть", "ластик"):
+            stroke(paint_line(*state["last"], x, y)[1:], 0 if tool == "ластик" else state["color"])
+            state["last"] = (x, y)
+        elif tool in ("линия", "прямоугольник", "овал"):
+            canvas.delete("preview")
+            x0, y0 = state["start"]
+            color, width = PAINT_COLORS[state["color"]], max(1, state["size"])
+            if tool == "линия":
+                canvas.create_line(x0, y0, x, y, fill=color, width=width, tags="preview")
+            elif tool == "прямоугольник":
+                canvas.create_rectangle(x0, y0, x, y, outline=color, width=width, tags="preview")
+            else:
+                canvas.create_oval(x0, y0, x, y, outline=color, width=width, tags="preview")
+
+    def release(event):
+        if not state["start"]:
+            return
+        x, y = clamp(event)
+        tool = state["tool"]
+        if tool in ("линия", "прямоугольник", "овал"):
+            canvas.delete("preview")
+            stroke(shape_points(tool, state["start"], (x, y)), state["color"])
+        state["start"] = None
+
+    def undo():
+        if state["undo"]:
+            pix[:] = state["undo"].pop()
+            redraw()
+            status.set("Отменено")
+
+    def clear():
+        state["undo"].append([row[:] for row in pix])
+        for row in pix:
+            row[:] = [0] * W
+        img.put(PAINT_COLORS[0], to=(0, 0, W, H))
+        status.set("Чисто")
+
+    def save():
+        folder = os.path.join(HOME, "Рисунки")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, time.strftime("рисунок-%Y%m%d-%H%M%S.png"))
+        img.write(path, format="png")
+        status.set("Сохранено: " + path)
+
+    for label, command in (("Отменить", undo), ("Очистить", clear), ("Сохранить", save)):
+        tk.Button(actions, text=label, bd=2, bg=FACE, command=command).pack(side="left", padx=1)
+    canvas.bind("<ButtonPress-1>", press)
+    canvas.bind("<B1-Motion>", move)
+    canvas.bind("<ButtonRelease-1>", release)
+    root.bind("<Control-z>", lambda e: undo())
+    root.bind("<Control-s>", lambda e: save())
+    pick("кисть")
+    pick_color(1)
+    pick_size(3)
+    root.mainloop()
+
+
 PROGRAMS = {"init": init, "notepad": notepad, "calc": calc, "files": files,
             "trash": trash, "reader": reader, "snake": snake, "browser": browser,
             "login": lambda: lock("login"), "lock": lock, "pin": pin,
-            "storage": storage, "time": timezone, "net": network, "sound": sound, "about": about, "mines": minesweeper, "clock": clock}
+            "storage": storage, "time": timezone, "net": network, "sound": sound, "about": about, "mines": minesweeper, "clock": clock, "paint": paint}
 
 if __name__ == "__main__":
     name = sys.argv[1] if len(sys.argv) > 1 else ""
