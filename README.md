@@ -24,7 +24,7 @@
 <td width="50%" align="center"><img src="docs/screenshots/04-browser.png" alt="Браузер «Светлячок»"><br>Браузер «Светлячок»</td>
 </tr>
 <tr>
-<td width="50%" align="center"><img src="docs/screenshots/05-terminal.png" alt="Терминал и neofetch"><br>Терминал и neofetch</td>
+<td width="50%" align="center"><img src="docs/screenshots/05-terminal.png" alt="Терминал и fastfetch"><br>Терминал и fastfetch</td>
 <td width="50%" align="center"><img src="docs/screenshots/06-notepad.png" alt="Блокнот"><br>Блокнот</td>
 </tr>
 <tr>
@@ -57,7 +57,6 @@
 </tr>
 <tr>
 <td width="50%" align="center"><img src="docs/screenshots/20-paint.png" alt="Рисовалка"><br>Рисовалка (Paint)</td>
-<td width="50%" align="center"><img src="docs/screenshots/05-terminal.png" alt="Терминал"><br>Терминал и fastfetch</td>
 </tr>
 </table>
 
